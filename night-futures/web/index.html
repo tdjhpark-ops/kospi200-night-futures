@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>코스피200 야간선물 추정</title>
+<meta name="claude:search" content="코스피200 야간선물 추정가를 실시간 꺾은선 차트로 보여주는 다크 테마 트레이딩 페이지입니다. 왼쪽에는 지수·환율·원자재·코인 시세 목록, 가운데에는 18시부터 6시까지의 야간 차트와 시가·목표선, 오른쪽에는 목표가와 추정가 구성이 있습니다. 증권 시세 터미널이나 야간선물 사이트와 비슷한 화면입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Roboto+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0B0E13;--card:#12171F;--line:#1E2531;--soft:#1A202A;--ink:#ECEFF4;--sub:#C9D1DD;--mut:#8893A3;--up:#FF4D57;--dn:#3D8BFF;--est:#FFB020}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Noto Sans KR',sans-serif;overflow-x:clip}
+a{color:#A9B6C8;text-decoration:none}a:hover{color:#fff}
+.num{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.ad{border:1px dashed #2A3240;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:13px}
+button{font:600 13px 'Noto Sans KR',sans-serif;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--est);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{border-bottom:1px solid #1C222C;background:#0F131A}
+.hd{max-width:1600px;margin:0 auto;padding:12px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
+.logo{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{padding:10px 16px;border-radius:999px}
+nav a.on{background:var(--ink);color:var(--bg);font-weight:700}
+#clocks{display:flex;gap:18px;font-size:13px;color:var(--mut)}
+#clocks b{color:var(--ink);font-weight:600;margin-left:6px}
+</style>
+<header><div class="hd">
+  <div class="logo"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#1A2230"/><path d="M6 20 L12 14 L16 17 L24 9" stroke="#FFB020" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>야간선물 추정</div>
+  <nav><a class="on" href="#">야간선물</a><a href="#">지표 설명</a><a href="#">시황 블로그</a><a href="#">이용안내</a></nav>
+  <div id="clocks"></div>
+</div></header>
+
+<style>
+main{max-width:1600px;margin:0 auto;padding:20px 24px 32px;display:flex;flex-direction:column;gap:20px}
+.row{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+#side{flex:1 1 260px;padding:8px 0 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px 10px;border-bottom:1px solid var(--line)}
+.tabs button{height:34px;padding:0 11px;border-radius:8px;border:0;background:transparent;color:#A9B6C8}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+.gt{font-size:12px;font-weight:700;color:var(--mut);padding:14px 16px 6px}
+.q{display:grid;grid-template-columns:minmax(0,1fr) 56px auto;align-items:center;gap:10px;padding:7px 16px;border-left:3px solid transparent;transition:background .6s}
+.q.me{border-left-color:var(--est);background:rgba(255,176,32,.06)}
+.q.fu{background:rgba(255,77,87,.10)}.q.fd{background:rgba(61,139,255,.10)}
+.q .n{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q .c{font-size:11px;color:var(--mut)}
+.q .r{display:flex;flex-direction:column;align-items:flex-end}
+.q .p{font-size:14px;font-weight:600}.q .g{font-size:12px;font-weight:600}
+</style>
+<main>
+  <div class="ad" style="height:90px">광고 영역 (728×90 / 반응형)</div>
+  <div class="row">
+    <aside id="side" class="card" aria-label="실시간 시세 목록">
+      <div class="tabs" id="tabs" role="group" aria-label="시세 분류"></div>
+      <div id="quotes"></div>
+    </aside>
+
+<style>
+#mainc{flex:999 1 640px;overflow:hidden}
+.top{padding:24px 28px 20px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:17px;color:var(--sub)}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#3DDC97;background:rgba(61,220,151,.12);border-radius:999px;padding:3px 10px}
+.live i{width:7px;height:7px;border-radius:50%;background:#3DDC97}
+#price{font-size:56px;line-height:1;font-weight:700;letter-spacing:-1px}
+#chg{font-size:20px;font-weight:600;border-radius:8px;padding:4px 10px}
+.stats{display:grid;grid-template-columns:repeat(4,auto);gap:4px 28px}
+.stats span{font-size:12px;color:var(--mut)}.stats b{font-size:17px;font-weight:600}
+.plot{padding:20px 0 16px 20px}
+#chart{position:relative;height:440px;margin-right:92px;border-left:1px solid #2A3240;border-bottom:1px solid #2A3240}
+#chart>div{position:absolute}
+#xax{position:relative;height:26px;margin-right:92px}
+#xax span{position:absolute;top:8px;font-size:12px;color:var(--mut)}
+.leg{padding:14px 28px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 22px;font-size:13px;color:#A9B6C8}
+.leg span{display:flex;align-items:center;gap:8px}.leg i{width:20px;display:inline-block}
+@media(max-width:600px){#price{font-size:40px}.top{padding:18px}.stats{grid-template-columns:repeat(2,auto)}#chart{height:320px;margin-right:72px}#xax{margin-right:72px}#xax span:nth-child(even){display:none}}
+</style>
+    <section id="mainc" class="card">
+      <div class="top">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>코스피200 야간선물 추정가</h1><span class="live" id="badge"><i></i>연결 중</span></div>
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap"><span id="price" class="num">—</span><span id="chg" class="num"></span></div>
+          <span style="font-size:13px;color:var(--mut)">시가 대비 · 최종 갱신 <span id="upd" class="num"></span> KST · <span id="srcnote"></span></span>
+        </div>
+        <div class="stats">
+          <span>시가</span><span>고가</span><span>저가</span><span>추정 오차</span>
+          <b class="num" id="sOpen">765.40</b><b class="num" id="sHi" style="color:var(--up)"></b><b class="num" id="sLo" style="color:var(--dn)"></b><b class="num">±0.42</b>
+        </div>
+      </div>
+      <div class="plot">
+        <div id="chart" role="img" aria-label="야간 추정가 꺾은선 차트, 시가와 목표선 포함"></div>
+        <div id="xax" class="num"></div>
+      </div>
+      <div class="leg">
+        <span><i style="height:2px;background:var(--est)"></i>추정가</span>
+        <span><i style="border-top:1.5px solid var(--sub)"></i>시가</span>
+        <span><i style="border-top:1.5px dashed var(--up)"></i>상승 목표</span>
+        <span><i style="border-top:1.5px dashed var(--dn)"></i>하락 목표</span>
+        <span style="margin-left:auto;color:var(--mut)">야간장 18:00 – 06:00 · 목표선은 가격이 가까워지면 표시</span>
+      </div>
+    </section>
+
+<style>
+#right{flex:1 1 280px;display:flex;flex-direction:column;gap:20px}
+.pn{padding:20px 22px;display:flex;flex-direction:column;gap:4px}
+h2{margin:0 0 8px;font-size:15px;color:var(--sub)}
+.li{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--soft);font-size:14px}
+.li .num{font-weight:600}
+.gap{font-size:12px;color:var(--mut);min-width:56px;text-align:right;font-weight:400!important}
+.bar{height:6px;background:var(--soft);border-radius:3px;overflow:hidden;margin-bottom:4px}.bar i{display:block;height:100%;border-radius:3px}
+</style>
+    <aside id="right">
+      <div class="card pn"><h2>목표가</h2><div id="targets"></div></div>
+      <div class="card pn"><h2 style="margin:0">추정가 구성</h2><span style="font-size:12px;color:var(--mut);margin-bottom:8px">주간 종가 대비 각 지표가 움직인 몫 (포인트)</span><div id="contrib"></div></div>
+      <div class="card pn" id="checkpn"><h2>데이터 검증</h2><div id="checks" style="font-size:13px"></div>
+        <div id="admin" hidden>
+          <label for="tok" style="display:block;margin:12px 0 6px;font-size:12px;color:var(--mut)">관리자 비밀번호</label>
+          <input id="tok" type="password" autocomplete="off" style="width:100%;height:44px;font-size:16px;border-radius:8px;border:1px solid #2A3240;background:#0B0E13;color:var(--ink);padding:0 12px">
+          <button id="refreshBtn" type="button" style="width:100%;margin-top:8px;height:44px;border-radius:8px;border:0;background:var(--est);color:#0B0E13;font-size:15px">지금 갱신</button>
+          <span id="adminMsg" style="display:block;margin-top:6px;font-size:12px;color:var(--mut)"></span>
+        </div>
+      </div>
+      <div class="ad" style="height:250px">광고 영역 (300×250)</div>
+    </aside>
+  </div>
+
+  <section class="card" style="padding:24px 28px">
+    <h2 style="font-size:16px;color:var(--ink)">야간 추정가는 어떻게 계산하나요?</h2>
+    <p style="margin:0;font-size:15px;line-height:1.75;color:#A9B6C8;max-width:860px">주간장 종가를 기준으로, 야간에 거래되는 S&amp;P500·나스닥100 선물과 원/달러 환율 등의 변동을 반영해 코스피200 선물의 예상 가격을 자체 계산합니다. 계산 방식 상세 설명은 알고리즘 확정 후 작성합니다.</p>
+  </section>
+
+  <footer style="border-top:1px solid #1C222C;padding-top:20px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mut);line-height:1.7">
+    <span>※ 모든 시세 정보는 자체 알고리즘으로 산출한 추정값(Derived Data)이며 실제 거래소 시세와 다를 수 있습니다.</span>
+    <span>※ 본 사이트의 정보는 투자 참고용이며 투자 권유가 아닙니다. 투자 판단과 책임은 이용자 본인에게 있습니다.</span>
+    <span style="display:flex;flex-wrap:wrap;gap:16px"><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">문의</a></span>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+
+</body>
+</html>

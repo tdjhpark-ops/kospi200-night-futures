@@ -1,0 +1,60 @@
+{
+  "_설명": "모든 동작 기준값. 값만 바꾸면 코드 수정 없이 반영됩니다.",
+  "timezone": "Asia/Seoul",
+
+  "session": {
+    "_설명": "KRX 야간 파생시장 시간과 주간장 종료 시각(기준가 시점)",
+    "day_close": "15:45",
+    "night_open": "18:00",
+    "night_close": "06:00"
+  },
+
+  "source": {
+    "_설명": "mock = 개발용 가짜 데이터 / yahoo = 개발 확인용(비공식, 상업 사용 금지) / 오픈 전 정식 API 어댑터로 교체",
+    "name": "mock"
+  },
+
+  "target": {
+    "symbol": "K200F",
+    "name": "코스피200 선물"
+  },
+
+  "indicators": [
+    { "symbol": "NQ",     "name": "나스닥100 선물", "weight": 0.48, "max_abs_pct": 8,  "max_age_min": 5 },
+    { "symbol": "ES",     "name": "S&P500 선물",    "weight": 0.30, "max_abs_pct": 7,  "max_age_min": 5 },
+    { "symbol": "USDKRW", "name": "원/달러 환율",   "weight": -0.12, "max_abs_pct": 4, "max_age_min": 10 },
+    { "symbol": "EWY",    "name": "EWY",            "weight": 0.34, "max_abs_pct": 10, "max_age_min": 15, "optional": true }
+  ],
+
+  "watchlist": [
+    { "group": "지수·선물", "symbol": "K200F",  "name": "코스피200 선물(추정)", "dp": 2 },
+    { "group": "지수·선물", "symbol": "NQ",     "name": "나스닥100 선물", "dp": 1 },
+    { "group": "지수·선물", "symbol": "ES",     "name": "S&P500 선물", "dp": 2 },
+    { "group": "지수·선물", "symbol": "EWY",    "name": "EWY", "dp": 2 },
+    { "group": "지수·선물", "symbol": "VIX",    "name": "VIX", "dp": 2 },
+    { "group": "환율·금리", "symbol": "USDKRW", "name": "원/달러", "dp": 2 },
+    { "group": "환율·금리", "symbol": "DXY",    "name": "달러인덱스", "dp": 2 },
+    { "group": "환율·금리", "symbol": "US10Y",  "name": "미국 10년물", "dp": 3 },
+    { "group": "원자재",    "symbol": "CL",     "name": "WTI 원유", "dp": 2 },
+    { "group": "원자재",    "symbol": "GC",     "name": "금", "dp": 1 },
+    { "group": "원자재",    "symbol": "NG",     "name": "천연가스", "dp": 3 },
+    { "group": "코인",      "symbol": "BTC",    "name": "비트코인", "dp": 1 },
+    { "group": "코인",      "symbol": "ETH",    "name": "이더리움", "dp": 1 }
+  ],
+
+  "targets": {
+    "_설명": "목표가 = 시가 ± 배수 × 일간 변동폭(실현변동성/√252). 실현변동성은 최근 N일 종가로 계산",
+    "rv_days": 20,
+    "multipliers": [1.0, 2.0, 3.65]
+  },
+
+  "checks": {
+    "_설명": "정합성 검사 기준",
+    "max_estimate_jump_pct": 1.5,
+    "max_weight_missing": 0.35,
+    "min_rv": 5,
+    "max_rv": 120
+  },
+
+  "auto_refresh_sec": 60
+}
