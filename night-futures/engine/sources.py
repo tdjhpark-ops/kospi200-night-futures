@@ -7,9 +7,10 @@ SOURCES에 등록한 뒤 config.json의 source.name만 바꾸면 됩니다.
 from __future__ import annotations
 
 import math
+import os
 import random
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 
 @dataclass
@@ -117,7 +118,70 @@ class YahooSource(Source):
         return [float(x) for x in d["Close"].tail(days + 1)]
 
 
-SOURCES = {"mock": MockSource, "yahoo": YahooSource}
+# ---------------------------------------------------------------- 한국은행 ECOS (원/달러 일별)
+class BokEcosSource(Source):
+    """한국은행 ECOS Open API — 원/달러 환율(일별)만 제공합니다. 공식 API라 스크래핑이 아닙니다.
+
+    한계: 일 단위 공표값이라 야간 실시간 추정(신선도 검사)에는 쓸 수 없고,
+    NQ·ES·EWY·코스피200 선물은 제공하지 않습니다. 기준가 보정·실현변동성 보조용입니다.
+    키는 .env의 ECOS_API_KEY. 통계표 코드는 ECOS 통계표 검색으로 한 번 확인하세요.
+    """
+    name = "bok"
+    BASE_URL = "https://ecos.bok.or.kr/api/StatisticSearch"
+    STAT_CODE = "731Y001"      # 주요국 통화의 대원화환율(일별)  ※ ECOS에서 확인 필요
+    ITEM_USDKRW = "0000001"    # 원/미국달러(매매기준율)         ※ ECOS에서 확인 필요
+
+    def __init__(self, fetch=None, api_key: str | None = None):
+        self.key = api_key or os.environ.get("ECOS_API_KEY", "")
+        self._fetch = fetch or self._http_get
+
+    @staticmethod
+    def _http_get(url: str) -> dict:
+        import json
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def _daily(self, days: int) -> list[tuple[str, float]]:
+        """최근 영업일 (YYYYMMDD, 환율) 목록, 오래된 것 → 최신."""
+        if not self.key:
+            raise RuntimeError("ECOS_API_KEY가 .env에 없습니다")
+        end = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=9))).date()
+        start = end - timedelta(days=days * 2 + 10)
+        url = (f"{self.BASE_URL}/{self.key}/json/kr/1/{days * 2 + 10}/{self.STAT_CODE}/D/"
+               f"{start:%Y%m%d}/{end:%Y%m%d}/{self.ITEM_USDKRW}")
+        body = self._fetch(url)
+        if "StatisticSearch" not in body:  # 오류 응답: {"RESULT": {"CODE": ..., "MESSAGE": ...}}
+            raise RuntimeError(f"ECOS 오류: {body.get('RESULT', body)}")
+        rows = body["StatisticSearch"].get("row", [])
+        out = []
+        for r in rows:
+            try:
+                v = float(str(r["DATA_VALUE"]).replace(",", ""))
+            except (KeyError, ValueError):
+                continue
+            if v > 0:
+                out.append((r["TIME"], v))
+        return sorted(out)
+
+    def quotes(self, symbols):
+        if "USDKRW" not in symbols:
+            return {}
+        rows = self._daily(2)
+        if len(rows) < 2:
+            return {}
+        d, price = rows[-1]
+        ts = datetime.strptime(d, "%Y%m%d").replace(hour=15, minute=30,
+                                                    tzinfo=timezone(timedelta(hours=9)))
+        return {"USDKRW": Quote("USDKRW", price, rows[-2][1], ts.astimezone(timezone.utc), self.name)}
+
+    def daily_closes(self, symbol, days):
+        if symbol != "USDKRW":
+            raise NotImplementedError("bok 소스는 USDKRW만 제공합니다")
+        return [v for _, v in self._daily(days)][-(days + 1):]
+
+
+SOURCES = {"mock": MockSource, "yahoo": YahooSource, "bok": BokEcosSource}
 
 
 def get_source(name: str) -> Source:
