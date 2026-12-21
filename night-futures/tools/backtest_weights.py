@@ -1,0 +1,87 @@
+"""가중치 회귀 (순수 파이썬, 추가 설치 없음).
+
+  python tools/fetch_history.py            → data/history/*.csv 저장 (Twelve Data 키 필요)
+  python tools/backtest_weights.py          → 회귀 결과 출력 (config.json은 자동으로 바꾸지 않음)
+
+각 CSV: date,close  (오름차순). K200F.csv(코스피200 선물 또는 지수 일별 종가)는 직접 준비.
+정렬 규칙: 한국 날짜 D의 등락률(전일 종가→당일 종가)을, D보다 앞선 가장 가까운 미국 거래일의 등락률로 설명.
+"""
+from __future__ import annotations
+
+import csv
+import sys
+from pathlib import Path
+
+HIST = Path(__file__).resolve().parent.parent / "data" / "history"
+FEATURES = ["QQQ", "SPY", "EWY", "USDKRW"]
+
+
+def load(path: Path) -> list[tuple[str, float]]:
+    with path.open(encoding="utf-8") as f:
+        return [(r["date"], float(r["close"])) for r in csv.DictReader(f) if r.get("close")]
+
+
+def returns(series):
+    return {d: (c / p - 1) * 100 for (_, p), (d, c) in zip(series, series[1:]) if p > 0}
+
+
+def build_rows(target, feats):
+    """target: [(date, close)], feats: {sym: [(date, close)]} → (X, y, dates)"""
+    ty = returns(target)
+    fr = {s: returns(v) for s, v in feats.items()}
+    X, y, dates = [], [], []
+    for d, r in sorted(ty.items()):
+        row = []
+        for s in feats:
+            prior = [k for k in fr[s] if k < d]
+            row.append(fr[s][max(prior)] if prior else None)
+        if None in row:
+            continue
+        X.append(row); y.append(r); dates.append(d)
+    return X, y, dates
+
+
+def ols(X, y):
+    """절편 없는 최소제곱 (정규방정식 + 가우스 소거). 반환: 계수 리스트."""
+    n = len(X[0])
+    A = [[sum(r[i] * r[j] for r in X) for j in range(n)] + [sum(r[i] * v for r, v in zip(X, y))] for i in range(n)]
+    for i in range(n):
+        piv = max(range(i, n), key=lambda k: abs(A[k][i]))
+        if abs(A[piv][i]) < 1e-12:
+            raise ValueError("특이 행렬: 지표들이 서로 너무 비슷하거나 데이터가 부족합니다")
+        A[i], A[piv] = A[piv], A[i]
+        for k in range(n):
+            if k != i:
+                f = A[k][i] / A[i][i]
+                A[k] = [a - f * b for a, b in zip(A[k], A[i])]
+    return [A[i][n] / A[i][i] for i in range(n)]
+
+
+def evaluate(X, y, w):
+    pred = [sum(a * b for a, b in zip(r, w)) for r in X]
+    mae = sum(abs(p - v) for p, v in zip(pred, y)) / len(y)
+    base = sum(abs(v) for v in y) / len(y)   # 아무것도 안 맞췄을 때(0 예측)의 오차
+    return mae, base
+
+
+def main():
+    if not (HIST / "K200F.csv").exists():
+        sys.exit("data/history/K200F.csv 가 없습니다 (코스피200 일별 종가를 date,close 형식으로 준비하세요)")
+    target = load(HIST / "K200F.csv")
+    feats = {s: load(HIST / f"{s}.csv") for s in FEATURES if (HIST / f"{s}.csv").exists()}
+    X, y, dates = build_rows(target, feats)
+    if len(y) < 60:
+        sys.exit(f"표본 {len(y)}개 — 최소 60거래일 이상 필요합니다")
+    cut = int(len(y) * 0.7)                       # 앞 70% 학습, 뒤 30% 검증(과적합 확인)
+    w = ols(X[:cut], y[:cut])
+    print(f"표본 {len(y)}개 ({dates[0]} ~ {dates[-1]}), 학습 {cut} / 검증 {len(y) - cut}")
+    for s, c in zip(feats, w):
+        print(f"  {s:7s} 가중치 {c:+.3f}")
+    for name, sl in (("학습", slice(0, cut)), ("검증", slice(cut, None))):
+        mae, base = evaluate(X[sl], y[sl], w)
+        print(f"  {name} 평균절대오차 {mae:.3f}%p  (예측 안 했을 때 {base:.3f}%p)")
+    print("※ 결과를 보고 config.json의 weight를 직접 수정하세요. 검증 오차가 학습보다 크게 나쁘면 채택하지 마세요.")
+
+
+if __name__ == "__main__":
+    main()

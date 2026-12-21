@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import engine.core as core
-from engine.sources import BokEcosSource, MockSource, Quote, Source
+from engine.sources import BokEcosSource, MockSource, Quote, Source, TwelveDataSource
 
 ROOT = Path(__file__).resolve().parent.parent
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
@@ -138,3 +138,50 @@ class BokEcosTest(unittest.TestCase):
         src = BokEcosSource(fetch=lambda url: seen.append(url) or self.ROWS, api_key="SECRET")
         src.quotes(["USDKRW"])
         self.assertIn("/SECRET/", seen[0])
+
+
+class TwelveDataTest(unittest.TestCase):
+    def fake(self, url):
+        if "/quote" in url:
+            return {"symbol": "QQQ", "close": "520.5", "previous_close": "518.0", "timestamp": 1766000000}
+        return {"status": "ok", "values": [{"datetime": "2026-12-18", "close": "3"},
+                                           {"datetime": "2026-12-17", "close": "2"},
+                                           {"datetime": "2026-12-16", "close": "1"}]}
+
+    def test_quotes_map_symbols_and_skip_unknown(self):
+        q = TwelveDataSource(fetch=self.fake, api_key="k").quotes(["QQQ", "NQ"])
+        self.assertEqual(set(q), {"QQQ"})
+        self.assertEqual((q["QQQ"].price, q["QQQ"].prev_close), (520.5, 518.0))
+        self.assertEqual(q["QQQ"].ts.tzinfo, timezone.utc)
+
+    def test_daily_closes_oldest_first(self):
+        self.assertEqual(TwelveDataSource(fetch=self.fake, api_key="k").daily_closes("QQQ", 2), [1.0, 2.0, 3.0])
+
+    def test_api_error_drops_quote_and_missing_key_raises(self):
+        err = lambda url: {"code": 429, "message": "rate limit", "status": "error"}
+        self.assertEqual(TwelveDataSource(fetch=err, api_key="k").quotes(["QQQ"]), {})
+        with self.assertRaises(RuntimeError):
+            TwelveDataSource(fetch=err, api_key="k").daily_closes("QQQ", 2)
+        with self.assertRaises(RuntimeError):
+            TwelveDataSource(fetch=self.fake, api_key="").daily_closes("QQQ", 2)
+
+
+class BacktestTest(unittest.TestCase):
+    def test_ols_recovers_known_weights(self):
+        import random
+        from tools.backtest_weights import ols
+        rng = random.Random(1)
+        X = [[rng.gauss(0, 1), rng.gauss(0, 1)] for _ in range(200)]
+        y = [0.6 * a - 0.2 * b for a, b in X]
+        w = ols(X, y)
+        self.assertAlmostEqual(w[0], 0.6, places=6)
+        self.assertAlmostEqual(w[1], -0.2, places=6)
+
+    def test_alignment_uses_prior_us_day(self):
+        from tools.backtest_weights import build_rows
+        target = [("2026-12-15", 100), ("2026-12-16", 101), ("2026-12-17", 102.01)]
+        us = [("2026-12-14", 10), ("2026-12-15", 11), ("2026-12-16", 11.0)]
+        X, y, dates = build_rows(target, {"QQQ": us})
+        self.assertEqual(dates, ["2026-12-16", "2026-12-17"])
+        self.assertAlmostEqual(X[0][0], 10.0)    # 12/16 한국장은 12/15 미국 등락(+10%)으로 설명
+        self.assertAlmostEqual(X[1][0], 0.0)     # 12/17 한국장은 12/16 미국 등락(0%)

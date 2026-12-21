@@ -5,3 +5,4 @@ __pycache__/
 data/state.json
 web/data/*.json
 web/data/*.tmp
+data/history/

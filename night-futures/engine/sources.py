@@ -181,7 +181,68 @@ class BokEcosSource(Source):
         return [v for _, v in self._daily(days)][-(days + 1):]
 
 
-SOURCES = {"mock": MockSource, "yahoo": YahooSource, "bok": BokEcosSource}
+# ---------------------------------------------------------------- Twelve Data (정식 API)
+_TD_SYMBOL = {"QQQ": "QQQ", "SPY": "SPY", "EWY": "EWY", "USDKRW": "USD/KRW", "VIX": "VIXY",
+              "BTC": "BTC/USD", "ETH": "ETH/USD", "GC": "XAU/USD", "CL": "WTI/USD"}
+
+
+class TwelveDataSource(Source):
+    """Twelve Data REST API. 공식 API라 스크래핑이 아닙니다. 키는 .env의 TWELVE_DATA_API_KEY.
+
+    주의(이메일 답변 기준, 서면 확인 전): 선물(NQ/ES)은 제공되지 않으므로 ETF(QQQ/SPY)로 대체합니다.
+    미국 시간외는 07:00~20:00 ET라 한국 겨울 야간장 앞 약 3시간은 ETF 시세가 멈춰 있습니다(신선도 검사에서 제외).
+    공개 표시 시 Twelve Data 출처 표기가 필요합니다. 무료(Basic)는 상업 공개 불가 — 개발·백테스트 전용.
+    """
+    name = "twelvedata"
+    BASE_URL = "https://api.twelvedata.com"
+
+    def __init__(self, fetch=None, api_key: str | None = None):
+        self.key = api_key or os.environ.get("TWELVE_DATA_API_KEY", "")
+        self._fetch = fetch or self._http_get
+
+    @staticmethod
+    def _http_get(url: str) -> dict:
+        import json
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def _call(self, path: str, **params) -> dict:
+        if not self.key:
+            raise RuntimeError("TWELVE_DATA_API_KEY가 .env에 없습니다")
+        from urllib.parse import urlencode
+        body = self._fetch(f"{self.BASE_URL}/{path}?{urlencode({**params, 'apikey': self.key})}")
+        if body.get("status") == "error" or ("code" in body and "message" in body):
+            # 키가 오류 메시지에 섞이지 않도록 메시지만 사용
+            raise RuntimeError(f"Twelve Data 오류 {body.get('code')}: {body.get('message')}")
+        return body
+
+    def quotes(self, symbols):
+        out = {}
+        for s in symbols:
+            tk = _TD_SYMBOL.get(s)
+            if not tk:
+                continue
+            try:
+                q = self._call("quote", symbol=tk)
+                price, prev = float(q["close"]), float(q["previous_close"])
+                ts = datetime.fromtimestamp(int(q["timestamp"]), tz=timezone.utc)
+            except (KeyError, ValueError, TypeError, RuntimeError):
+                continue
+            if price > 0 and prev > 0:
+                out[s] = Quote(s, price, prev, ts, self.name)
+        return out
+
+    def daily_closes(self, symbol, days):
+        tk = _TD_SYMBOL.get(symbol)
+        if not tk:
+            raise NotImplementedError(f"twelvedata 소스는 {symbol}을 제공하지 않습니다")
+        body = self._call("time_series", symbol=tk, interval="1day", outputsize=days + 1)
+        vals = [float(v["close"]) for v in body.get("values", []) if float(v["close"]) > 0]
+        return list(reversed(vals))  # API는 최신순 → 오래된 것부터
+
+
+SOURCES = {"mock": MockSource, "yahoo": YahooSource, "bok": BokEcosSource, "twelvedata": TwelveDataSource}
 
 
 def get_source(name: str) -> Source:
