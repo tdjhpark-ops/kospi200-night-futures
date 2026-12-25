@@ -12,9 +12,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from engine.sources import TwelveDataSource  # noqa: E402
 
-# (저장 이름, 심볼, 거래소). KODEX200은 Twelve Data 답변상 "내부 사용 전용"이라 공개 표시 금지, 백테스트 정답 데이터로만 사용.
-SYMS = [("QQQ", "QQQ", None), ("SPY", "SPY", None), ("EWY", "EWY", None),
-        ("USDKRW", "USD/KRW", None), ("KODEX200", "069500", "XKRX")]
+# (저장 이름, 심볼, 거래소 후보들). KODEX200은 Twelve Data 답변상 "내부 사용 전용"이라 공개 표시 금지, 백테스트 정답 데이터로만 사용.
+# 한국거래소 표기가 확실치 않아 여러 형태를 차례로 시도합니다 (python tools/find_symbol.py 069500 으로 확인 가능).
+KR_VARIANTS = [{"exchange": "KRX"}, {"mic_code": "XKRX"}, {"exchange": "XKRX"}, {"symbol": "069500:KRX"}]
+SYMS = [("QQQ", "QQQ", [{}]), ("SPY", "SPY", [{}]), ("EWY", "EWY", [{}]),
+        ("USDKRW", "USD/KRW", [{}]), ("KODEX200", "069500", KR_VARIANTS)]
 DAYS = 400
 
 
@@ -32,14 +34,17 @@ def main():
     src = TwelveDataSource()
     out = ROOT / "data" / "history"
     out.mkdir(parents=True, exist_ok=True)
-    for s, tk, ex in SYMS:
-        params = {"symbol": tk, "interval": "1day", "outputsize": DAYS}
-        if ex:
-            params["exchange"] = ex
-        try:
-            body = src._call("time_series", **params)
-        except RuntimeError as e:
-            print(f"{s}: 건너뜀 ({e})")
+    for s, tk, variants in SYMS:
+        body, last_err = None, None
+        for extra in variants:
+            params = {"symbol": tk, "interval": "1day", "outputsize": DAYS, **extra}
+            try:
+                body = src._call("time_series", **params)
+                break
+            except RuntimeError as e:
+                last_err = e
+        if body is None:
+            print(f"{s}: 건너뜀 ({last_err})")
             continue
         rows = sorted((v["datetime"][:10], v["close"]) for v in body.get("values", []))
         with (out / f"{s}.csv").open("w", newline="", encoding="utf-8") as f:
