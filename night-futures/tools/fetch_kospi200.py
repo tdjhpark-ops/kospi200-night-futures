@@ -23,20 +23,31 @@ sys.path.insert(0, str(ROOT))
 from tools.fetch_history import load_env  # noqa: E402
 
 URL = "https://apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex"
-INDEX_NAME = "코스피 200"
-DAYS_BACK = 560
+INDEX_NAMES = ["코스피 200", "코스피200", "KOSPI 200"]   # 표기가 확실치 않아 차례로 시도
+DAYS_BACK = 420
+
+
+def _snippet(raw: bytes, url: str) -> str:
+    """서버가 준 오류 본문 앞부분 (인증키가 섞여 있으면 가림)."""
+    txt = raw.decode("utf-8", "replace").strip().replace("\n", " ")[:300]
+    from urllib.parse import parse_qs, urlparse
+    for k in parse_qs(urlparse(url).query).get("serviceKey", []):
+        txt = txt.replace(k, "***")
+    return txt
 
 
 def http_get(url: str) -> dict:
     try:
         with urllib.request.urlopen(url, timeout=15) as r:
-            return json.loads(r.read().decode("utf-8"))
+            raw = r.read()
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"공공데이터포털 HTTP {e.code} 오류 (키 승인 여부·활용신청을 확인하세요)") from None
+        raise RuntimeError(f"공공데이터포털 HTTP {e.code}: {_snippet(e.read(), url)}") from None
     except urllib.error.URLError as e:
         raise RuntimeError(f"연결 오류: {e.reason}") from None
+    try:
+        return json.loads(raw.decode("utf-8"))
     except json.JSONDecodeError:
-        raise RuntimeError("JSON이 아닌 응답입니다 (키가 아직 승인되지 않았거나 잘못된 키일 수 있습니다)") from None
+        raise RuntimeError(f"JSON이 아닌 응답: {_snippet(raw, url)}") from None
 
 
 def parse(body: dict) -> list[tuple[str, float]]:
@@ -62,10 +73,21 @@ def parse(body: dict) -> list[tuple[str, float]]:
 
 def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[str, float]]:
     today = today or date.today()
-    q = urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 1000, "pageNo": 1,
-                   "idxNm": INDEX_NAME, "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
-                   "endBasDt": today.strftime("%Y%m%d")})
-    return parse(fetcher(f"{URL}?{q}"))
+    last = None
+    for name in INDEX_NAMES:
+        q = urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 500, "pageNo": 1,
+                       "idxNm": name, "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
+                       "endBasDt": today.strftime("%Y%m%d")})
+        try:
+            rows = parse(fetcher(f"{URL}?{q}"))
+        except RuntimeError as e:
+            last = e
+            continue
+        if rows:
+            return rows
+    if last:
+        raise last
+    return []
 
 
 def main():

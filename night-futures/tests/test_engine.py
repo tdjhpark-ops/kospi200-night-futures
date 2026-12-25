@@ -251,3 +251,16 @@ class Kospi200FetchTest(unittest.TestCase):
         (d / "KODEX200.csv").write_text("date,close\n")
         (d / "KOSPI200.csv").write_text("date,close\n")
         self.assertEqual(pick_target(d).name, "KOSPI200.csv")
+
+    def test_fetch_tries_next_index_name_and_hides_key(self):
+        from tools.fetch_kospi200 import _snippet, fetch
+        calls = []
+
+        def f(url):
+            calls.append(url)
+            if len(calls) == 1:
+                raise RuntimeError("HTTP 400")
+            return self.BODY
+        self.assertEqual(len(fetch("K", fetcher=f)), 2)
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("SECRET", _snippet(b"bad key SECRET here", "http://x/?serviceKey=SECRET"))
