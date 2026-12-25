@@ -203,9 +203,25 @@ class TwelveDataSource(Source):
     @staticmethod
     def _http_get(url: str) -> dict:
         import json
+        import urllib.error
         import urllib.request
-        with urllib.request.urlopen(url, timeout=10) as r:
-            return json.loads(r.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # 404 등: 서버가 JSON으로 이유를 주면 그대로 돌려줘서 _call이 메시지를 보여주게 함 (URL·키는 노출 안 함)
+            try:
+                body = json.loads(e.read().decode("utf-8"))
+                if isinstance(body, dict):
+                    body.setdefault("code", e.code)
+                    body.setdefault("status", "error")
+                    body.setdefault("message", f"HTTP {e.code}")
+                    return body
+            except Exception:
+                pass
+            raise RuntimeError(f"Twelve Data HTTP {e.code} 오류") from None
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"Twelve Data 연결 오류: {e.reason}") from None
 
     def _call(self, path: str, **params) -> dict:
         if not self.key:

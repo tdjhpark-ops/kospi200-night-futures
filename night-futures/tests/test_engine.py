@@ -195,3 +195,32 @@ class BacktestTest(unittest.TestCase):
         self.assertEqual(pick_target(d).name, "KODEX200.csv")
         (d / "K200F.csv").write_text("date,close\n")
         self.assertEqual(pick_target(d).name, "K200F.csv")
+
+
+class TwelveDataHttpErrorTest(unittest.TestCase):
+    def _fake_urlopen(self, code, body):
+        import io
+        import urllib.error
+
+        def f(url, timeout=10):
+            raise urllib.error.HTTPError(url, code, "x", {}, io.BytesIO(body))
+        return f
+
+    def test_http_404_with_json_body_becomes_readable_error(self):
+        import urllib.request
+        from unittest import mock
+        body = b'{"code": 404, "message": "symbol not found on your plan", "status": "error"}'
+        with mock.patch.object(urllib.request, "urlopen", self._fake_urlopen(404, body)):
+            with self.assertRaises(RuntimeError) as cm:
+                TwelveDataSource(api_key="SECRETKEY").daily_closes("QQQ", 2)
+        self.assertIn("symbol not found", str(cm.exception))
+        self.assertNotIn("SECRETKEY", str(cm.exception))
+
+    def test_http_error_without_json_does_not_leak_url(self):
+        import urllib.request
+        from unittest import mock
+        with mock.patch.object(urllib.request, "urlopen", self._fake_urlopen(404, b"<html>")):
+            with self.assertRaises(RuntimeError) as cm:
+                TwelveDataSource(api_key="SECRETKEY").daily_closes("QQQ", 2)
+        self.assertIn("404", str(cm.exception))
+        self.assertNotIn("SECRETKEY", str(cm.exception))
