@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -76,6 +76,9 @@ def parse(body: dict) -> list[tuple[str, float]]:
 
 def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[str, float]]:
     today = today or date.today()
+    key = key.strip().strip("\"'")
+    if "%" in key:          # Encoding 키를 넣었어도 동작하도록 Decoding 값으로 되돌림
+        key = unquote(key)
     last = None
     for name in INDEX_NAMES:
         q = urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 500, "pageNo": 1,

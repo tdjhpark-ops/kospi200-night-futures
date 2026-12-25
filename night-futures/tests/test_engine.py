@@ -272,3 +272,10 @@ class Kospi200FetchTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as cm:
             parse(body)
         self.assertIn("baseDate", str(cm.exception))
+
+    def test_encoded_key_is_normalized_once(self):
+        from urllib.parse import parse_qs, urlparse
+        from tools.fetch_kospi200 import fetch
+        seen = []
+        fetch(' "abc%2Bdef%3D%3D" ', fetcher=lambda u: seen.append(u) or self.BODY)
+        self.assertEqual(parse_qs(urlparse(seen[0]).query)["serviceKey"], ["abc+def=="])
