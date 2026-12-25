@@ -264,3 +264,11 @@ class Kospi200FetchTest(unittest.TestCase):
         self.assertEqual(len(fetch("K", fetcher=f)), 2)
         self.assertEqual(len(calls), 2)
         self.assertNotIn("SECRET", _snippet(b"bad key SECRET here", "http://x/?serviceKey=SECRET"))
+
+    def test_unknown_fields_are_reported(self):
+        from tools.fetch_kospi200 import parse
+        body = {"response": {"header": {"resultCode": "00"},
+                "body": {"items": {"item": [{"baseDate": "20261224", "closePrice": "1"}]}}}}
+        with self.assertRaises(RuntimeError) as cm:
+            parse(body)
+        self.assertIn("baseDate", str(cm.exception))

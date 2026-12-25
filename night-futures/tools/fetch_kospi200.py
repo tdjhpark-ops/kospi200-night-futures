@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from tools.fetch_history import load_env  # noqa: E402
 
-URL = "https://apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex"
+# 구 주소(.../service/GetMarketIndexInfoService/getStockMarketIndex)는 폐기됨(오류 코드 12) → V2 사용
+URL = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/getStockMarketIndex_V2"
 INDEX_NAMES = ["코스피 200", "코스피200", "KOSPI 200"]   # 표기가 확실치 않아 차례로 시도
 DAYS_BACK = 420
 
@@ -68,6 +69,8 @@ def parse(body: dict) -> list[tuple[str, float]]:
             continue
         if c > 0:
             out.append((f"{d[:4]}-{d[4:6]}-{d[6:8]}", c))
+    if items and not out:
+        raise RuntimeError(f"응답은 왔지만 기준일/종가 필드를 못 찾았습니다. 응답 필드: {list(items[0].keys())}")
     return sorted(set(out))
 
 
