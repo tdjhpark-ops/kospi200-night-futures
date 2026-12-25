@@ -3,7 +3,7 @@
   python tools/fetch_history.py            → data/history/*.csv 저장 (Twelve Data 키 필요)
   python tools/backtest_weights.py          → 회귀 결과 출력 (config.json은 자동으로 바꾸지 않음)
 
-각 CSV: date,close  (오름차순). K200F.csv(코스피200 선물 또는 지수 일별 종가)는 직접 준비.
+각 CSV: date,close  (오름차순). 정답 데이터는 K200F.csv(직접 준비) 또는 KODEX200.csv(fetch_history가 저장, 내부 연구용).
 정렬 규칙: 한국 날짜 D의 등락률(전일 종가→당일 종가)을, D보다 앞선 가장 가까운 미국 거래일의 등락률로 설명.
 """
 from __future__ import annotations
@@ -64,10 +64,22 @@ def evaluate(X, y, w):
     return mae, base
 
 
+TARGET_FILES = ["K200F.csv", "KODEX200.csv"]   # 선물 종가가 있으면 우선, 없으면 KODEX 200 ETF(내부 연구용)
+
+
+def pick_target(hist: Path):
+    for name in TARGET_FILES:
+        if (hist / name).exists():
+            return hist / name
+    return None
+
+
 def main():
-    if not (HIST / "K200F.csv").exists():
-        sys.exit("data/history/K200F.csv 가 없습니다 (코스피200 일별 종가를 date,close 형식으로 준비하세요)")
-    target = load(HIST / "K200F.csv")
+    tp = pick_target(HIST)
+    if tp is None:
+        sys.exit("data/history/ 에 K200F.csv 또는 KODEX200.csv 가 없습니다 (python tools/fetch_history.py 먼저 실행)")
+    print(f"정답 데이터: {tp.name}")
+    target = load(tp)
     feats = {s: load(HIST / f"{s}.csv") for s in FEATURES if (HIST / f"{s}.csv").exists()}
     X, y, dates = build_rows(target, feats)
     if len(y) < 60:

@@ -10,9 +10,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from engine.sources import TwelveDataSource, _TD_SYMBOL  # noqa: E402
+from engine.sources import TwelveDataSource  # noqa: E402
 
-SYMS = ["QQQ", "SPY", "EWY", "USDKRW"]
+# (저장 이름, 심볼, 거래소). KODEX200은 Twelve Data 답변상 "내부 사용 전용"이라 공개 표시 금지, 백테스트 정답 데이터로만 사용.
+SYMS = [("QQQ", "QQQ", None), ("SPY", "SPY", None), ("EWY", "EWY", None),
+        ("USDKRW", "USD/KRW", None), ("KODEX200", "069500", "XKRX")]
 DAYS = 400
 
 
@@ -30,8 +32,15 @@ def main():
     src = TwelveDataSource()
     out = ROOT / "data" / "history"
     out.mkdir(parents=True, exist_ok=True)
-    for s in SYMS:
-        body = src._call("time_series", symbol=_TD_SYMBOL[s], interval="1day", outputsize=DAYS)
+    for s, tk, ex in SYMS:
+        params = {"symbol": tk, "interval": "1day", "outputsize": DAYS}
+        if ex:
+            params["exchange"] = ex
+        try:
+            body = src._call("time_series", **params)
+        except RuntimeError as e:
+            print(f"{s}: 건너뜀 ({e})")
+            continue
         rows = sorted((v["datetime"][:10], v["close"]) for v in body.get("values", []))
         with (out / f"{s}.csv").open("w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)

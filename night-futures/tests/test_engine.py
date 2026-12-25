@@ -185,3 +185,13 @@ class BacktestTest(unittest.TestCase):
         self.assertEqual(dates, ["2026-12-16", "2026-12-17"])
         self.assertAlmostEqual(X[0][0], 10.0)    # 12/16 한국장은 12/15 미국 등락(+10%)으로 설명
         self.assertAlmostEqual(X[1][0], 0.0)     # 12/17 한국장은 12/16 미국 등락(0%)
+
+    def test_pick_target_prefers_futures_then_kodex(self):
+        from tools.backtest_weights import pick_target
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        self.assertIsNone(pick_target(d))
+        (d / "KODEX200.csv").write_text("date,close\n")
+        self.assertEqual(pick_target(d).name, "KODEX200.csv")
+        (d / "K200F.csv").write_text("date,close\n")
+        self.assertEqual(pick_target(d).name, "K200F.csv")
