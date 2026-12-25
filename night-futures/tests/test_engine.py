@@ -224,3 +224,30 @@ class TwelveDataHttpErrorTest(unittest.TestCase):
                 TwelveDataSource(api_key="SECRETKEY").daily_closes("QQQ", 2)
         self.assertIn("404", str(cm.exception))
         self.assertNotIn("SECRETKEY", str(cm.exception))
+
+
+class Kospi200FetchTest(unittest.TestCase):
+    BODY = {"response": {"header": {"resultCode": "00", "resultMsg": "NORMAL SERVICE."},
+            "body": {"items": {"item": [{"basDt": "20261224", "clpr": "3,100.50"},
+                                        {"basDt": "20261223", "clpr": "3090.25"},
+                                        {"basDt": "20261222", "clpr": "-"}]}}}}
+
+    def test_parse_sorted_and_skips_bad(self):
+        from tools.fetch_kospi200 import parse
+        self.assertEqual(parse(self.BODY), [("2026-12-23", 3090.25), ("2026-12-24", 3100.5)])
+
+    def test_error_code_raises_and_key_not_in_url_error(self):
+        from tools.fetch_kospi200 import fetch, parse
+        with self.assertRaises(RuntimeError):
+            parse({"response": {"header": {"resultCode": "30", "resultMsg": "SERVICE KEY IS NOT REGISTERED"}}})
+        seen = []
+        fetch("MYKEY", fetcher=lambda u: seen.append(u) or self.BODY)
+        self.assertIn("idxNm=", seen[0])
+
+    def test_pick_target_order(self):
+        from tools.backtest_weights import pick_target
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "KODEX200.csv").write_text("date,close\n")
+        (d / "KOSPI200.csv").write_text("date,close\n")
+        self.assertEqual(pick_target(d).name, "KOSPI200.csv")

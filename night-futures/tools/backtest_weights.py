@@ -64,7 +64,7 @@ def evaluate(X, y, w):
     return mae, base
 
 
-TARGET_FILES = ["K200F.csv", "KODEX200.csv"]   # 선물 종가가 있으면 우선, 없으면 KODEX 200 ETF(내부 연구용)
+TARGET_FILES = ["K200F.csv", "KOSPI200.csv", "KODEX200.csv"]   # 선물 > 지수(공공데이터) > ETF 순, 모두 내부 연구용
 
 
 def pick_target(hist: Path):
