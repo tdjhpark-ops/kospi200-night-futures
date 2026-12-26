@@ -88,6 +88,10 @@ def diagnose(target, feats):
     ty = list(returns(target).values())
     print(f"정답 일간 등락률: 평균절대 {sum(abs(v) for v in ty) / len(ty):.2f}%, 최대 {max(ty):+.1f}% / 최소 {min(ty):+.1f}%, "
           f"|5%| 초과 {sum(abs(v) > 5 for v in ty)}일")
+    big = sorted(zip(list(returns(target).keys()), ty), key=lambda t: -abs(t[1]))[:5]
+    closes = dict(target)
+    print("가장 큰 등락 5일: " + ", ".join(f"{d} {r:+.1f}%(종가 {closes[d]:.2f})" for d, r in big))
+    print(f"정답 데이터 행 {len(target)}개, 날짜 중복 {len(target) - len(set(d for d, _ in target))}건")
     for strict, label in ((True, "직전 미국 거래일(정상)"), (False, "같은 날짜 미국(비교용)")):
         X, y, _ = build_rows(target, feats, strict)
         cs = ", ".join(f"{s} {corr([r[i] for r in X], y):+.2f}" for i, s in enumerate(feats))

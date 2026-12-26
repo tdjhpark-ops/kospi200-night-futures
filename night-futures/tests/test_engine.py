@@ -311,3 +311,13 @@ class DiagTest(unittest.TestCase):
         loose, _, _ = build_rows(target, {"Q": us}, False)
         self.assertAlmostEqual(strict[0][0], 10.0)     # 12/15 미국 등락
         self.assertAlmostEqual(loose[0][0], (12 / 11 - 1) * 100)  # 같은 날(12/16) 등락
+
+    def test_exact_index_name_filter_and_one_row_per_date(self):
+        from tools.fetch_kospi200 import parse
+        body = {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": [
+            {"idxNm": "코스피 200", "basDt": "20261224", "clpr": "700.5"},
+            {"idxNm": "코스피 200 중소형주", "basDt": "20261224", "clpr": "1500"},
+            {"idxNm": "코스피 200", "basDt": "20261223", "clpr": "699"}]}}}}
+        self.assertEqual(parse(body, only_name="코스피200"), [("2026-12-23", 699.0), ("2026-12-24", 700.5)])
+        with self.assertRaises(RuntimeError):
+            parse(body, only_name="다른지수")

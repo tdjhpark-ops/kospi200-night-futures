@@ -52,8 +52,13 @@ def http_get(url: str) -> dict:
         raise RuntimeError(f"JSON이 아닌 응답: {_snippet(raw, url)}") from None
 
 
-def parse(body: dict) -> list[tuple[str, float]]:
-    """응답에서 (YYYY-MM-DD, 종가) 목록 추출. 필드명: basDt(기준일), clpr(종가)."""
+def _norm(name: str) -> str:
+    return "".join(str(name).split()).upper()
+
+
+def parse(body: dict, only_name: str | None = None) -> list[tuple[str, float]]:
+    """응답에서 (YYYY-MM-DD, 종가) 목록 추출. 필드명: basDt(기준일), clpr(종가), idxNm(지수명).
+    only_name을 주면 지수명이 정확히 같은 행만 사용 (idxNm 검색이 부분 일치로 다른 지수를 섞어 줄 수 있음)."""
     resp = body.get("response", {})
     code = resp.get("header", {}).get("resultCode")
     if code not in (None, "00"):
@@ -62,17 +67,20 @@ def parse(body: dict) -> list[tuple[str, float]]:
     items = items.get("item", []) if isinstance(items, dict) else []
     if isinstance(items, dict):
         items = [items]
-    out = []
+    out = {}
     for it in items:
+        if only_name and "idxNm" in it and _norm(it["idxNm"]) != _norm(only_name):
+            continue
         try:
             d, c = str(it["basDt"]), float(str(it["clpr"]).replace(",", ""))
         except (KeyError, ValueError):
             continue
         if c > 0:
-            out.append((f"{d[:4]}-{d[4:6]}-{d[6:8]}", c))
+            out[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = c      # 날짜당 1행 (같은 날 중복이면 마지막 값)
     if items and not out:
-        raise RuntimeError(f"응답은 왔지만 기준일/종가 필드를 못 찾았습니다. 응답 필드: {list(items[0].keys())}")
-    return sorted(set(out))
+        names = sorted({str(i.get("idxNm")) for i in items if "idxNm" in i})[:8]
+        raise RuntimeError(f"조건에 맞는 행이 없습니다. 응답 필드: {list(items[0].keys())}, 응답 지수명 예: {names}")
+    return sorted(out.items())
 
 
 def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[str, float]]:
@@ -87,7 +95,7 @@ def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[s
                            "idxNm": name, "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
                            "endBasDt": today.strftime("%Y%m%d")})
             try:
-                rows = parse(fetcher(f"{url}?{q}"))
+                rows = parse(fetcher(f"{url}?{q}"), only_name=name)
             except RuntimeError as e:
                 last = e
                 if "HTTP 403" in str(e) or "HTTP 404" in str(e) or "오류 12" in str(e):
@@ -122,6 +130,9 @@ def main():
     rows = fetch(key)
     if not rows:
         sys.exit("받은 행이 없습니다 (지수 이름 표기가 다를 수 있습니다: INDEX_NAME 확인)")
+    jumps = [(d2, (c2 / c1 - 1) * 100) for (d1, c1), (d2, c2) in zip(rows, rows[1:]) if abs(c2 / c1 - 1) > 0.08]
+    for d, j in jumps:
+        print(f"경고: {d} 하루 등락 {j:+.1f}% — 지수 데이터가 섞였을 수 있습니다")
     out = ROOT / "data" / "history"
     out.mkdir(parents=True, exist_ok=True)
     with (out / "KOSPI200.csv").open("w", newline="", encoding="utf-8") as f:
