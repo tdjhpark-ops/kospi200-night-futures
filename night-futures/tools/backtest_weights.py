@@ -96,6 +96,16 @@ def extra_metrics(X, y, w):
     return hits, mid(errs), mid(base)
 
 
+TARGET_FILES = ["K200F.csv", "KOSPI200.csv", "KODEX200.csv"]   # 선물 > 지수(공공데이터) > ETF 순, 모두 내부 연구용
+
+
+def pick_target(hist: Path):
+    for name in TARGET_FILES:
+        if (hist / name).exists():
+            return hist / name
+    return None
+
+
 def corr(a, b):
     n = len(a)
     ma, mb = sum(a) / n, sum(b) / n
