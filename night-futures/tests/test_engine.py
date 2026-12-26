@@ -321,3 +321,18 @@ class DiagTest(unittest.TestCase):
         self.assertEqual(parse(body, only_name="코스피200"), [("2026-12-23", 699.0), ("2026-12-24", 700.5)])
         with self.assertRaises(RuntimeError):
             parse(body, only_name="다른지수")
+
+    def test_inspect_prints_raw_rows_around_biggest_jump(self):
+        import contextlib
+        import io
+        from tools.fetch_kospi200 import inspect
+        items = [{"idxNm": "코스피 200", "basDt": f"2026120{d}", "clpr": c, "fltRt": "0.1"}
+                 for d, c in ((1, "700"), (2, "701"), (3, "840"), (4, "841"))]
+        body = {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": items}}}}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            inspect("K", fetcher=lambda u: body)
+        out = buf.getvalue()
+        self.assertIn("가장 크게 튄 날", out)
+        self.assertIn("840", out)
+        self.assertNotIn("serviceKey", out)

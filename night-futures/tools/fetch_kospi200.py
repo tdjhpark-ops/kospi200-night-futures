@@ -108,6 +108,48 @@ def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[s
     return []
 
 
+def inspect(key: str, fetcher=http_get, today: date | None = None) -> None:
+    """원본 응답을 그대로 보여줌: 어떤 지수가 오는지, 가장 크게 튄 날 주변의 원본 행."""
+    today = today or date.today()
+    key = key.strip().strip("\"'")
+    if "%" in key:
+        key = unquote(key)
+    for url in URLS:
+        q = urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 500, "pageNo": 1,
+                       "idxNm": INDEX_NAMES[0], "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
+                       "endBasDt": today.strftime("%Y%m%d")})
+        try:
+            body = fetcher(f"{url}?{q}")
+        except RuntimeError as e:
+            print(f"{url.split('/')[-2]}: {e}")
+            continue
+        items = body.get("response", {}).get("body", {}).get("items", {})
+        items = items.get("item", []) if isinstance(items, dict) else []
+        if isinstance(items, dict):
+            items = [items]
+        print(f"{url.split('/')[-2]}: 원본 {len(items)}행, 지수명 종류 {sorted({str(i.get('idxNm')) for i in items})}")
+        print("응답 필드:", list(items[0].keys()) if items else "-")
+        items = sorted(items, key=lambda i: str(i.get("basDt")))
+        cl = []
+        for i in items:
+            try:
+                cl.append(float(str(i["clpr"]).replace(",", "")))
+            except (KeyError, ValueError):
+                cl.append(None)
+        best, at = 0, None
+        for k in range(1, len(cl)):
+            if cl[k] and cl[k - 1]:
+                ch = abs(cl[k] / cl[k - 1] - 1)
+                if ch > best:
+                    best, at = ch, k
+        if at is not None:
+            print(f"가장 크게 튄 날 주변 원본 (등락 {best * 100:.1f}%):")
+            keep = ("basDt", "idxNm", "idxCsf", "clpr", "vs", "fltRt", "mkp", "hipr", "lopr")
+            for i in items[max(0, at - 2):at + 3]:
+                print("  ", {k: i.get(k) for k in keep if k in i})
+        return
+
+
 def describe_key(key: str) -> str:
     """키 자체는 출력하지 않고 형태만 알려줘서 복사 실수를 찾게 함."""
     k = key.strip()
@@ -127,6 +169,9 @@ def main():
     if not key:
         sys.exit(".env에 DATA_GO_KR_SERVICE_KEY가 없습니다")
     print(describe_key(key))
+    if "--inspect" in sys.argv:
+        inspect(key)
+        return
     rows = fetch(key)
     if not rows:
         sys.exit("받은 행이 없습니다 (지수 이름 표기가 다를 수 있습니다: INDEX_NAME 확인)")
@@ -140,6 +185,7 @@ def main():
         w.writerow(["date", "close"])
         w.writerows(rows)
     print(f"KOSPI200: {len(rows)}행 저장 ({rows[0][0]} ~ {rows[-1][0]})")
+    print(f"첫 종가 {rows[0][1]:,.2f} / 마지막 종가 {rows[-1][1]:,.2f}  (코스피200 지수는 보통 수백~천 단위 값입니다)")
 
 
 if __name__ == "__main__":
