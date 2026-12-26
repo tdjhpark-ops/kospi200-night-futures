@@ -92,6 +92,14 @@ def diagnose(target, feats):
     closes = dict(target)
     print("가장 큰 등락 5일: " + ", ".join(f"{d} {r:+.1f}%(종가 {closes[d]:.2f})" for d, r in big))
     print(f"정답 데이터 행 {len(target)}개, 날짜 중복 {len(target) - len(set(d for d, _ in target))}건")
+    fr = {n: returns(v) for n, v in feats.items()}
+    print("큰 등락일의 직전 미국 거래일 등락 (같은 방향·비슷한 크기면 실제 시장 움직임일 가능성):")
+    for d, r in big:
+        parts = []
+        for n in feats:
+            prior = [k for k in fr[n] if k < d]
+            parts.append(f"{n} {fr[n][max(prior)]:+.1f}%" if prior else f"{n} -")
+        print(f"  {d} 코스피200 {r:+.1f}% ← " + ", ".join(parts))
     for strict, label in ((True, "직전 미국 거래일(정상)"), (False, "같은 날짜 미국(비교용)")):
         X, y, _ = build_rows(target, feats, strict)
         cs = ", ".join(f"{s} {corr([r[i] for r in X], y):+.2f}" for i, s in enumerate(feats))
