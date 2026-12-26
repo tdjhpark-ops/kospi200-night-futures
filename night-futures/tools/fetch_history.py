@@ -16,7 +16,7 @@ from engine.sources import TwelveDataSource  # noqa: E402
 # 한국거래소 표기가 확실치 않아 여러 형태를 차례로 시도합니다 (python tools/find_symbol.py 069500 으로 확인 가능).
 KR_VARIANTS = [{"exchange": "KRX"}, {"mic_code": "XKRX"}, {"exchange": "XKRX"}, {"symbol": "069500:KRX"}]
 SYMS = [("QQQ", "QQQ", [{}]), ("SPY", "SPY", [{}]), ("EWY", "EWY", [{}]),
-        ("USDKRW", "USD/KRW", [{}]), ("KODEX200", "069500", KR_VARIANTS)]
+        ("USDKRW", "USD/KRW", [{}]), ("SMH", "SMH", [{}]), ("KODEX200", "069500", KR_VARIANTS)]
 DAYS = 400
 
 

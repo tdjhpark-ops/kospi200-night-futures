@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 HIST = Path(__file__).resolve().parent.parent / "data" / "history"
-FEATURES = ["QQQ", "SPY", "EWY", "USDKRW"]
+FEATURES = ["QQQ", "SPY", "EWY", "USDKRW", "SMH"]   # SMH=미국 반도체 ETF (코스피200은 반도체 비중이 큼). 파일이 없으면 자동 제외
 
 
 def load(path: Path) -> list[tuple[str, float]]:
@@ -138,7 +138,7 @@ def diagnose(target, feats, ty_override=None):
         cs = ", ".join(f"{s} {corr([r[i] for r in X], y):+.2f}" for i, s in enumerate(feats))
         print(f"상관계수 [{label}]: {cs}")
     names = list(feats)
-    combos = [names, [n for n in names if n != "SPY"], ["QQQ", "USDKRW"], ["EWY", "USDKRW"], ["EWY"], ["QQQ"], ["USDKRW"]]
+    combos = [names, [n for n in names if n != "SPY"], ["QQQ", "EWY", "USDKRW"], ["QQQ", "SMH", "EWY", "USDKRW"], ["SMH", "EWY", "USDKRW"], ["SMH"], ["QQQ", "USDKRW"], ["EWY"], ["QQQ"], ["USDKRW"]]
     seen = set()
     print("조합별 검증 오차 (낮을수록 좋음, 기준=예측 안 함)")
     for c in combos:
