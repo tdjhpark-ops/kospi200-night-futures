@@ -375,3 +375,14 @@ class RidgeTest(unittest.TestCase):
         w = ols(X, y, ridge=0.05)
         self.assertAlmostEqual(w[0], w[1], places=6)    # 서로 상쇄하지 않고 나눠 가짐
         self.assertAlmostEqual(w[0] + w[1], 1.0, delta=0.1)
+
+
+class ExtraMetricsTest(unittest.TestCase):
+    def test_hit_rate_and_median(self):
+        from tools.backtest_weights import extra_metrics
+        X = [[1.0], [1.0], [-1.0], [1.0]]
+        y = [1.0, -1.0, -1.0, 2.0]
+        hits, med_err, med_base = extra_metrics(X, y, [1.0])
+        self.assertAlmostEqual(hits, 0.75)       # 4개 중 3개 방향 일치
+        self.assertAlmostEqual(med_err, 0.5)     # 오차 [0,2,0,1] 중앙값
+        self.assertAlmostEqual(med_base, 1.0)

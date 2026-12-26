@@ -86,14 +86,14 @@ def evaluate(X, y, w):
     return mae, base
 
 
-TARGET_FILES = ["K200F.csv", "KOSPI200.csv", "KODEX200.csv"]   # 선물 > 지수(공공데이터) > ETF 순, 모두 내부 연구용
-
-
-def pick_target(hist: Path):
-    for name in TARGET_FILES:
-        if (hist / name).exists():
-            return hist / name
-    return None
+def extra_metrics(X, y, w):
+    """방향 적중률(부호 일치)과 오차 중앙값 — 큰 이상치에 덜 흔들리는 지표."""
+    pred = [sum(a * b for a, b in zip(r, w)) for r in X]
+    hits = sum(1 for p, v in zip(pred, y) if p * v > 0) / len(y)
+    errs = sorted(abs(p - v) for p, v in zip(pred, y))
+    base = sorted(abs(v) for v in y)
+    mid = lambda xs: xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2
+    return hits, mid(errs), mid(base)
 
 
 def corr(a, b):
@@ -143,7 +143,8 @@ def diagnose(target, feats, ty_override=None):
         except ValueError:
             continue
         mae, base = evaluate(X[cut:], y[cut:], w)
-        print(f"  {'+'.join(c):22s} 검증 {mae:.3f}%p  (기준 {base:.3f}%p)  가중치 " + " ".join(f"{v:+.2f}" for v in w))
+        hits, _, _ = extra_metrics(X[cut:], y[cut:], w)
+        print(f"  {'+'.join(c):22s} 검증 {mae:.3f}%p  (기준 {base:.3f}%p)  방향 {hits * 100:.0f}%  가중치 " + " ".join(f"{v:+.2f}" for v in w))
 
 
 def main():
@@ -171,6 +172,8 @@ def main():
     for name, sl in (("학습", slice(0, cut)), ("검증", slice(cut, None))):
         mae, base = evaluate(X[sl], y[sl], w)
         print(f"  {name} 평균절대오차 {mae:.3f}%p  (예측 안 했을 때 {base:.3f}%p)")
+        hits, med, mbase = extra_metrics(X[sl], y[sl], w)
+        print(f"       방향 적중률 {hits * 100:.0f}%  (찍기 50%), 오차 중앙값 {med:.3f}%p  (예측 안 했을 때 {mbase:.3f}%p)")
     if "--diag" in sys.argv:
         diagnose(target, feats, ty)
     print("※ 결과를 보고 config.json의 weight를 직접 수정하세요. 검증 오차가 학습보다 크게 나쁘면 채택하지 마세요.")
