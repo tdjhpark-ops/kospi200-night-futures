@@ -285,3 +285,16 @@ class Kospi200FetchTest(unittest.TestCase):
         msg = describe_key(" SECRET+abc== ")
         self.assertNotIn("SECRET", msg)
         self.assertIn("공백", msg)
+
+    def test_falls_back_to_v2_when_v3_rejects_key(self):
+        from tools.fetch_kospi200 import fetch
+        seen = []
+
+        def f(url):
+            seen.append(url)
+            if "_V3" in url:
+                raise RuntimeError("공공데이터포털 HTTP 403: SERVICE_KEY_IS_NOT_REGISTERED_ERROR")
+            return self.BODY
+        self.assertEqual(len(fetch("K", fetcher=f)), 2)
+        self.assertTrue("_V3" in seen[0] and "_V2" in seen[-1])
+        self.assertEqual(sum("_V3" in u for u in seen), 1)   # 403이면 V3의 나머지 이름은 건너뜀

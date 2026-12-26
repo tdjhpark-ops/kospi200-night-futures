@@ -22,8 +22,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from tools.fetch_history import load_env  # noqa: E402
 
-# 구 주소(.../service/GetMarketIndexInfoService/getStockMarketIndex)는 폐기됨(오류 코드 12) → V2 사용
-URL = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/getStockMarketIndex_V2"
+# 서비스 버전이 바뀌어 왔습니다: 구 주소(.../service/...)는 폐기, 활용신청 화면의 End Point는 V3 → V3를 먼저, 안 되면 V2 시도
+URLS = ["https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3",
+        "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/getStockMarketIndex_V2"]
 INDEX_NAMES = ["코스피 200", "코스피200", "KOSPI 200"]   # 표기가 확실치 않아 차례로 시도
 DAYS_BACK = 420
 
@@ -80,17 +81,20 @@ def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[s
     if "%" in key:          # Encoding 키를 넣었어도 동작하도록 Decoding 값으로 되돌림
         key = unquote(key)
     last = None
-    for name in INDEX_NAMES:
-        q = urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 500, "pageNo": 1,
-                       "idxNm": name, "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
-                       "endBasDt": today.strftime("%Y%m%d")})
-        try:
-            rows = parse(fetcher(f"{URL}?{q}"))
-        except RuntimeError as e:
-            last = e
-            continue
-        if rows:
-            return rows
+    for url in URLS:
+        for name in INDEX_NAMES:
+            q = urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 500, "pageNo": 1,
+                           "idxNm": name, "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
+                           "endBasDt": today.strftime("%Y%m%d")})
+            try:
+                rows = parse(fetcher(f"{url}?{q}"))
+            except RuntimeError as e:
+                last = e
+                if "HTTP 403" in str(e) or "HTTP 404" in str(e) or "오류 12" in str(e):
+                    break       # 이 주소는 키/서비스가 맞지 않음 → 다음 주소로
+                continue
+            if rows:
+                return rows
     if last:
         raise last
     return []
