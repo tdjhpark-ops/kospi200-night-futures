@@ -56,10 +56,17 @@ def build_rows(target, feats, strict=True, ty=None):
     return X, y, dates
 
 
-def ols(X, y):
-    """절편 없는 최소제곱 (정규방정식 + 가우스 소거). 반환: 계수 리스트."""
+RIDGE = 0.05   # QQQ·SPY처럼 거의 같은 지표가 +큰값/-큰값으로 서로 상쇄하는 것을 막는 규제 (평균 대각값 대비 비율)
+
+
+def ols(X, y, ridge=0.0):
+    """절편 없는 최소제곱 (정규방정식 + 가우스 소거). ridge>0이면 능형 규제. 반환: 계수 리스트."""
     n = len(X[0])
     A = [[sum(r[i] * r[j] for r in X) for j in range(n)] + [sum(r[i] * v for r, v in zip(X, y))] for i in range(n)]
+    if ridge:
+        lam = ridge * sum(A[i][i] for i in range(n)) / n
+        for i in range(n):
+            A[i][i] += lam
     for i in range(n):
         piv = max(range(i, n), key=lambda k: abs(A[k][i]))
         if abs(A[piv][i]) < 1e-12:
@@ -132,7 +139,7 @@ def diagnose(target, feats, ty_override=None):
         X, y, _ = build_rows(target, {n: feats[n] for n in c}, True, ty_map)
         cut = int(len(y) * 0.7)
         try:
-            w = ols(X[:cut], y[:cut])
+            w = ols(X[:cut], y[:cut], RIDGE)
         except ValueError:
             continue
         mae, base = evaluate(X[cut:], y[cut:], w)
@@ -157,7 +164,7 @@ def main():
     if len(y) < 60:
         sys.exit(f"표본 {len(y)}개 — 최소 60거래일 이상 필요합니다")
     cut = int(len(y) * 0.7)                       # 앞 70% 학습, 뒤 30% 검증(과적합 확인)
-    w = ols(X[:cut], y[:cut])
+    w = ols(X[:cut], y[:cut], RIDGE)
     print(f"표본 {len(y)}개 ({dates[0]} ~ {dates[-1]}), 학습 {cut} / 검증 {len(y) - cut}")
     for s, c in zip(feats, w):
         print(f"  {s:7s} 가중치 {c:+.3f}")

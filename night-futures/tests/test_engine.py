@@ -360,3 +360,18 @@ class GapTargetTest(unittest.TestCase):
         us = [("2026-12-14", 10), ("2026-12-15", 11)]
         X, y, d = build_rows(target, {"Q": us}, True, {"2026-12-16": 0.5})
         self.assertEqual((y, d), ([0.5], ["2026-12-16"]))
+
+
+class RidgeTest(unittest.TestCase):
+    def test_ridge_handles_identical_columns_and_splits_weight(self):
+        import random
+        from tools.backtest_weights import ols
+        rng = random.Random(2)
+        a = [rng.gauss(0, 1) for _ in range(100)]
+        X = [[v, v] for v in a]                 # 완전히 같은 두 지표
+        y = [1.0 * v for v in a]
+        with self.assertRaises(ValueError):
+            ols(X, y)                            # 규제 없으면 특이 행렬
+        w = ols(X, y, ridge=0.05)
+        self.assertAlmostEqual(w[0], w[1], places=6)    # 서로 상쇄하지 않고 나눠 가짐
+        self.assertAlmostEqual(w[0] + w[1], 1.0, delta=0.1)
