@@ -1,0 +1,141 @@
+{
+  "_설명": "미국 ETF 기반 추정 설정(디자인 A: 거래소 지수값 없이 기준 100 대비 등락만 표시). NF_CONFIG=config.us_etf.json 으로 사용.",
+  "timezone": "Asia/Seoul",
+  "session": {
+    "_설명": "KRX 야간 파생시장 시간과 주간장 종료 시각(기준가 시점)",
+    "day_close": "15:45",
+    "night_open": "18:00",
+    "night_close": "06:00"
+  },
+  "source": {
+    "_설명": "twelvedata = 공식 API(.env의 TWELVE_DATA_API_KEY). 공개 서비스는 Venture 이상 요금제와 서면 확인 후에만.",
+    "name": "twelvedata"
+  },
+  "target": {
+    "symbol": "K200F",
+    "name": "코스피200 야간 추정(기준일 종가=100)",
+    "base_value": 100
+  },
+  "indicators": [
+    {
+      "symbol": "QQQ",
+      "name": "나스닥100 ETF(QQQ)",
+      "weight": 0.23,
+      "max_abs_pct": 8,
+      "max_age_min": 1000
+    },
+    {
+      "symbol": "SMH",
+      "name": "반도체 ETF(SMH)",
+      "weight": 0.39,
+      "max_abs_pct": 10,
+      "max_age_min": 1000
+    },
+    {
+      "symbol": "USDKRW",
+      "name": "원/달러 환율",
+      "weight": -0.41,
+      "max_abs_pct": 4,
+      "max_age_min": 15
+    }
+  ],
+  "watchlist": [
+    {
+      "group": "지수·선물",
+      "symbol": "K200F",
+      "name": "코스피200 야간 추정(기준=100)",
+      "dp": 2
+    },
+    {
+      "group": "지수·선물",
+      "symbol": "QQQ",
+      "name": "나스닥100 ETF",
+      "dp": 2
+    },
+    {
+      "group": "지수·선물",
+      "symbol": "SMH",
+      "name": "반도체 ETF",
+      "dp": 2
+    },
+    {
+      "group": "지수·선물",
+      "symbol": "EWY",
+      "name": "EWY",
+      "dp": 2
+    },
+    {
+      "group": "지수·선물",
+      "symbol": "VIX",
+      "name": "VIX",
+      "dp": 2
+    },
+    {
+      "group": "환율·금리",
+      "symbol": "USDKRW",
+      "name": "원/달러",
+      "dp": 2
+    },
+    {
+      "group": "환율·금리",
+      "symbol": "DXY",
+      "name": "달러인덱스",
+      "dp": 2
+    },
+    {
+      "group": "환율·금리",
+      "symbol": "US10Y",
+      "name": "미국 10년물",
+      "dp": 3
+    },
+    {
+      "group": "원자재",
+      "symbol": "CL",
+      "name": "WTI 원유",
+      "dp": 2
+    },
+    {
+      "group": "원자재",
+      "symbol": "GC",
+      "name": "금",
+      "dp": 1
+    },
+    {
+      "group": "원자재",
+      "symbol": "NG",
+      "name": "천연가스",
+      "dp": 3
+    },
+    {
+      "group": "코인",
+      "symbol": "BTC",
+      "name": "비트코인",
+      "dp": 1
+    },
+    {
+      "group": "코인",
+      "symbol": "ETH",
+      "name": "이더리움",
+      "dp": 1
+    }
+  ],
+  "targets": {
+    "_설명": "목표가 = 시가 ± 배수 × 일간 변동폭. 기준 100 모드라 실현변동성은 고정값(fixed_rv, 임시 추정치 — 실제 시가갭 변동으로 갱신 필요)",
+    "rv_days": 20,
+    "multipliers": [
+      1.0,
+      2.0,
+      3.65
+    ],
+    "fixed_rv": 30
+  },
+  "checks": {
+    "_설명": "정합성 검사 기준",
+    "max_estimate_jump_pct": 1.5,
+    "max_weight_missing": 0.35,
+    "min_rv": 5,
+    "max_rv": 120
+  },
+  "auto_refresh_sec": 60,
+  "_가중치_출처": "tools/backtest_weights.py --gap 검증 82일: 오차 1.51%p(기준 1.80), 방향 67%. QQQ+SMH+EWY+원/달러 결과에서 EWY(0.01)를 뺀 값이며 재회귀하지 않았음. 구간이 변동성 극심했으므로 운영 후 재검증 필요."
+}

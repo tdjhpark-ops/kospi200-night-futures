@@ -40,7 +40,7 @@ class Source:
 
 # ---------------------------------------------------------------- mock
 _BASE = {
-    "K200F": 765.45, "NQ": 25730.0, "ES": 6890.0, "EWY": 119.3, "VIX": 18.4,
+    "K200F": 100.0, "QQQ": 620.0, "SPY": 690.0, "SMH": 330.0, "NQ": 25730.0, "ES": 6890.0, "EWY": 119.3, "VIX": 18.4,
     "USDKRW": 1339.7, "DXY": 98.3, "US10Y": 4.21, "CL": 76.1, "GC": 3703.0,
     "NG": 3.84, "BTC": 44930.0, "ETH": 2457.0,
 }
@@ -182,7 +182,7 @@ class BokEcosSource(Source):
 
 
 # ---------------------------------------------------------------- Twelve Data (정식 API)
-_TD_SYMBOL = {"QQQ": "QQQ", "SPY": "SPY", "EWY": "EWY", "USDKRW": "USD/KRW", "VIX": "VIXY",
+_TD_SYMBOL = {"QQQ": "QQQ", "SMH": "SMH", "SPY": "SPY", "EWY": "EWY", "USDKRW": "USD/KRW", "VIX": "VIXY",
               "BTC": "BTC/USD", "ETH": "ETH/USD", "GC": "XAU/USD", "CL": "WTI/USD"}
 
 

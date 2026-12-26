@@ -7,6 +7,7 @@
 갱신 버튼은 관리자 비밀번호(.env 파일의 ADMIN_TOKEN)가 맞아야 동작합니다.
 """
 import json
+from engine.config import load_config
 import os
 import sys
 import threading
@@ -69,7 +70,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def auto_loop():
-    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    cfg = load_config()
     while True:
         with LOCK:
             try:

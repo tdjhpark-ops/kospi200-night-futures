@@ -386,3 +386,27 @@ class ExtraMetricsTest(unittest.TestCase):
         self.assertAlmostEqual(hits, 0.75)       # 4개 중 3개 방향 일치
         self.assertAlmostEqual(med_err, 0.5)     # 오차 [0,2,0,1] 중앙값
         self.assertAlmostEqual(med_base, 1.0)
+
+
+class UsEtfConfigTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        core.DATA = self.tmp / "web" / "data"
+        core.STATE = self.tmp / "state.json"
+        self.cfg = json.loads((ROOT / "config.us_etf.json").read_text(encoding="utf-8"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_base_100_estimate_follows_us_etfs_and_won(self):
+        when = datetime(2026, 1, 6, 19, 0, tzinfo=ZoneInfo("Asia/Seoul"))
+        prev = {"QQQ": 600.0, "SMH": 300.0, "USDKRW": 1400.0}
+        # 기준가 저장(15:45 이후 첫 갱신) → 이후 ETF +1%, 원화 약세 +0.5%
+        first = datetime(2026, 1, 6, 16, 0, tzinfo=ZoneInfo("Asia/Seoul"))
+        core.refresh(self.cfg, FixedSource(prev, first, prev), now=first)
+        up = {"QQQ": 606.0, "SMH": 303.0, "USDKRW": 1407.0}
+        out = core.refresh(self.cfg, FixedSource(up, when, prev), now=when)
+        self.assertEqual(out["base_close"], 100.0)
+        self.assertAlmostEqual(out["estimate"], 100 * (1 + (0.23 + 0.39 - 0.41 * 0.5) / 100), places=2)
+        self.assertEqual(out["status"], "ok")
+        self.assertTrue(out["targets"])      # fixed_rv 로 목표가 계산됨

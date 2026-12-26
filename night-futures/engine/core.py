@@ -118,6 +118,8 @@ def ensure_anchor(cfg, ck: Clock, state: dict, quotes: dict[str, Quote], rep: Re
         prices = {s: quotes[s].prev_close for s in syms if s in quotes}
         level, note = "warn", "15:45 기준가가 없어 각 시장 직전 종가로 대체 (정확도 낮음)"
     t = cfg["target"]["symbol"]
+    if "base_value" in cfg["target"]:
+        prices[t] = float(cfg["target"]["base_value"])     # 상대 지수 모드: 거래소 시세 없이 기준값(예: 100)에서 시작
     if t not in prices:
         rep.add("anchor", "error", "코스피200 선물 주간 종가를 가져오지 못함")
         return {}
@@ -233,7 +235,9 @@ def refresh(cfg: dict, src: Source, now: datetime | None = None) -> dict:
         state["open"] = {"session": ck.session, "value": round(est, 2)}
     open_px = (state.get("open") or {}).get("value") or (anchor.get("prices", {}).get(cfg["target"]["symbol"]))
     rv = state.get("rv", {}).get("value")
-    if state.get("rv", {}).get("session") != ck.session:
+    if "fixed_rv" in cfg["targets"]:
+        rv = float(cfg["targets"]["fixed_rv"])
+    elif state.get("rv", {}).get("session") != ck.session:
         try:
             rv_new = realized_vol(src.daily_closes(cfg["target"]["symbol"], cfg["targets"]["rv_days"]))
         except Exception:

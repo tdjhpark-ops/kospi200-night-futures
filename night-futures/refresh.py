@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from engine.core import refresh
+from engine.config import load_config
 from engine.sources import get_source
 
 ROOT = Path(__file__).resolve().parent
@@ -14,7 +15,7 @@ ICON = {"ok": "✔", "info": "·", "warn": "!", "error": "✖"}
 
 
 def run_once(verbose=True):
-    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    cfg = load_config()
     out = refresh(cfg, get_source(cfg["source"]["name"]))
     if verbose:
         print(f"[{out['updated_at']}] 상태={out['status']}  추정가={out['estimate']}  소스={out['source']}")
@@ -25,7 +26,7 @@ def run_once(verbose=True):
 
 if __name__ == "__main__":
     if "--loop" in sys.argv:
-        cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+        cfg = load_config()
         while True:
             try:
                 run_once()
