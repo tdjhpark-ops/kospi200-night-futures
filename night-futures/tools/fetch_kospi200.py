@@ -96,11 +96,25 @@ def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[s
     return []
 
 
+def describe_key(key: str) -> str:
+    """키 자체는 출력하지 않고 형태만 알려줘서 복사 실수를 찾게 함."""
+    k = key.strip()
+    kinds = []
+    if k != key:
+        kinds.append("앞뒤 공백 있음")
+    if k[:1] in "\"'" or k[-1:] in "\"'":
+        kinds.append("따옴표 포함")
+    kinds.append("% 포함(Encoding 값)" if "%" in k else "% 없음")
+    kinds.append("+,/,= 포함(Decoding 값 형태)" if any(c in k for c in "+/=") else "특수문자 없음")
+    return f"키 확인: 길이 {len(k)}자, " + ", ".join(kinds)
+
+
 def main():
     load_env()
     key = os.environ.get("DATA_GO_KR_SERVICE_KEY", "")
     if not key:
         sys.exit(".env에 DATA_GO_KR_SERVICE_KEY가 없습니다")
+    print(describe_key(key))
     rows = fetch(key)
     if not rows:
         sys.exit("받은 행이 없습니다 (지수 이름 표기가 다를 수 있습니다: INDEX_NAME 확인)")

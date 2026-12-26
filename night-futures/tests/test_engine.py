@@ -279,3 +279,9 @@ class Kospi200FetchTest(unittest.TestCase):
         seen = []
         fetch(' "abc%2Bdef%3D%3D" ', fetcher=lambda u: seen.append(u) or self.BODY)
         self.assertEqual(parse_qs(urlparse(seen[0]).query)["serviceKey"], ["abc+def=="])
+
+    def test_describe_key_never_prints_key(self):
+        from tools.fetch_kospi200 import describe_key
+        msg = describe_key(" SECRET+abc== ")
+        self.assertNotIn("SECRET", msg)
+        self.assertIn("공백", msg)
