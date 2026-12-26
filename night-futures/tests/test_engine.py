@@ -298,3 +298,16 @@ class Kospi200FetchTest(unittest.TestCase):
         self.assertEqual(len(fetch("K", fetcher=f)), 2)
         self.assertTrue("_V3" in seen[0] and "_V2" in seen[-1])
         self.assertEqual(sum("_V3" in u for u in seen), 1)   # 403이면 V3의 나머지 이름은 건너뜀
+
+
+class DiagTest(unittest.TestCase):
+    def test_corr_and_strict_flag(self):
+        from tools.backtest_weights import build_rows, corr
+        self.assertAlmostEqual(corr([1, 2, 3], [2, 4, 6]), 1.0)
+        self.assertAlmostEqual(corr([1, 2, 3], [3, 2, 1]), -1.0)
+        target = [("2026-12-15", 100), ("2026-12-16", 101)]
+        us = [("2026-12-14", 10), ("2026-12-15", 11), ("2026-12-16", 12)]
+        strict, _, _ = build_rows(target, {"Q": us}, True)
+        loose, _, _ = build_rows(target, {"Q": us}, False)
+        self.assertAlmostEqual(strict[0][0], 10.0)     # 12/15 미국 등락
+        self.assertAlmostEqual(loose[0][0], (12 / 11 - 1) * 100)  # 같은 날(12/16) 등락

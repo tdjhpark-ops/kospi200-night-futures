@@ -25,7 +25,7 @@ def returns(series):
     return {d: (c / p - 1) * 100 for (_, p), (d, c) in zip(series, series[1:]) if p > 0}
 
 
-def build_rows(target, feats):
+def build_rows(target, feats, strict=True):
     """target: [(date, close)], feats: {sym: [(date, close)]} → (X, y, dates)"""
     ty = returns(target)
     fr = {s: returns(v) for s, v in feats.items()}
@@ -33,7 +33,7 @@ def build_rows(target, feats):
     for d, r in sorted(ty.items()):
         row = []
         for s in feats:
-            prior = [k for k in fr[s] if k < d]
+            prior = [k for k in fr[s] if (k < d if strict else k <= d)]
             row.append(fr[s][max(prior)] if prior else None)
         if None in row:
             continue
@@ -74,6 +74,43 @@ def pick_target(hist: Path):
     return None
 
 
+def corr(a, b):
+    n = len(a)
+    ma, mb = sum(a) / n, sum(b) / n
+    va = sum((x - ma) ** 2 for x in a)
+    vb = sum((x - mb) ** 2 for x in b)
+    return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / ((va * vb) ** 0.5) if va and vb else float("nan")
+
+
+def diagnose(target, feats):
+    """데이터·정렬이 맞는지, 어떤 조합이 나은지 확인용 진단 출력."""
+    print("--- 진단 ---")
+    ty = list(returns(target).values())
+    print(f"정답 일간 등락률: 평균절대 {sum(abs(v) for v in ty) / len(ty):.2f}%, 최대 {max(ty):+.1f}% / 최소 {min(ty):+.1f}%, "
+          f"|5%| 초과 {sum(abs(v) > 5 for v in ty)}일")
+    for strict, label in ((True, "직전 미국 거래일(정상)"), (False, "같은 날짜 미국(비교용)")):
+        X, y, _ = build_rows(target, feats, strict)
+        cs = ", ".join(f"{s} {corr([r[i] for r in X], y):+.2f}" for i, s in enumerate(feats))
+        print(f"상관계수 [{label}]: {cs}")
+    names = list(feats)
+    combos = [names, [n for n in names if n != "SPY"], ["QQQ", "USDKRW"], ["EWY", "USDKRW"], ["EWY"], ["QQQ"], ["USDKRW"]]
+    seen = set()
+    print("조합별 검증 오차 (낮을수록 좋음, 기준=예측 안 함)")
+    for c in combos:
+        c = [n for n in c if n in feats]
+        if not c or tuple(c) in seen:
+            continue
+        seen.add(tuple(c))
+        X, y, _ = build_rows(target, {n: feats[n] for n in c})
+        cut = int(len(y) * 0.7)
+        try:
+            w = ols(X[:cut], y[:cut])
+        except ValueError:
+            continue
+        mae, base = evaluate(X[cut:], y[cut:], w)
+        print(f"  {'+'.join(c):22s} 검증 {mae:.3f}%p  (기준 {base:.3f}%p)  가중치 " + " ".join(f"{v:+.2f}" for v in w))
+
+
 def main():
     tp = pick_target(HIST)
     if tp is None:
@@ -92,6 +129,8 @@ def main():
     for name, sl in (("학습", slice(0, cut)), ("검증", slice(cut, None))):
         mae, base = evaluate(X[sl], y[sl], w)
         print(f"  {name} 평균절대오차 {mae:.3f}%p  (예측 안 했을 때 {base:.3f}%p)")
+    if "--diag" in sys.argv:
+        diagnose(target, feats)
     print("※ 결과를 보고 config.json의 weight를 직접 수정하세요. 검증 오차가 학습보다 크게 나쁘면 채택하지 마세요.")
 
 
