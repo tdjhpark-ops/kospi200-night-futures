@@ -6,3 +6,4 @@ data/state.json
 web/data/*.json
 web/data/*.tmp
 data/history/
+research_result.txt
