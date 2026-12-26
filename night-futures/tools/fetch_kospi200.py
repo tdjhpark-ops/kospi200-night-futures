@@ -56,7 +56,7 @@ def _norm(name: str) -> str:
     return "".join(str(name).split()).upper()
 
 
-def parse(body: dict, only_name: str | None = None) -> list[tuple[str, float]]:
+def parse(body: dict, only_name: str | None = None, with_open: bool = False) -> list[tuple]:
     """응답에서 (YYYY-MM-DD, 종가) 목록 추출. 필드명: basDt(기준일), clpr(종가), idxNm(지수명).
     only_name을 주면 지수명이 정확히 같은 행만 사용 (idxNm 검색이 부분 일치로 다른 지수를 섞어 줄 수 있음)."""
     resp = body.get("response", {})
@@ -76,14 +76,20 @@ def parse(body: dict, only_name: str | None = None) -> list[tuple[str, float]]:
         except (KeyError, ValueError):
             continue
         if c > 0:
-            out[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = c      # 날짜당 1행 (같은 날 중복이면 마지막 값)
+            try:
+                o = float(str(it.get("mkp", "")).replace(",", ""))
+            except ValueError:
+                o = 0.0
+            out[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = (c, o if o > 0 else None)   # 날짜당 1행 (같은 날 중복이면 마지막 값)
     if items and not out:
         names = sorted({str(i.get("idxNm")) for i in items if "idxNm" in i})[:8]
         raise RuntimeError(f"조건에 맞는 행이 없습니다. 응답 필드: {list(items[0].keys())}, 응답 지수명 예: {names}")
-    return sorted(out.items())
+    if with_open:
+        return sorted((d, c, o) for d, (c, o) in out.items())
+    return sorted((d, c) for d, (c, o) in out.items())
 
 
-def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[str, float]]:
+def fetch(key: str, fetcher=http_get, today: date | None = None, with_open: bool = False) -> list[tuple]:
     today = today or date.today()
     key = key.strip().strip("\"'")
     if "%" in key:          # Encoding 키를 넣었어도 동작하도록 Decoding 값으로 되돌림
@@ -95,7 +101,7 @@ def fetch(key: str, fetcher=http_get, today: date | None = None) -> list[tuple[s
                            "idxNm": name, "beginBasDt": (today - timedelta(days=DAYS_BACK)).strftime("%Y%m%d"),
                            "endBasDt": today.strftime("%Y%m%d")})
             try:
-                rows = parse(fetcher(f"{url}?{q}"), only_name=name)
+                rows = parse(fetcher(f"{url}?{q}"), only_name=name, with_open=with_open)
             except RuntimeError as e:
                 last = e
                 if "HTTP 403" in str(e) or "HTTP 404" in str(e) or "오류 12" in str(e):
@@ -172,18 +178,18 @@ def main():
     if "--inspect" in sys.argv:
         inspect(key)
         return
-    rows = fetch(key)
+    rows = fetch(key, with_open=True)
     if not rows:
         sys.exit("받은 행이 없습니다 (지수 이름 표기가 다를 수 있습니다: INDEX_NAME 확인)")
-    jumps = [(d2, (c2 / c1 - 1) * 100) for (d1, c1), (d2, c2) in zip(rows, rows[1:]) if abs(c2 / c1 - 1) > 0.08]
+    jumps = [(r2[0], (r2[1] / r1[1] - 1) * 100) for r1, r2 in zip(rows, rows[1:]) if abs(r2[1] / r1[1] - 1) > 0.08]
     for d, j in jumps:
         print(f"경고: {d} 하루 등락 {j:+.1f}% — 지수 데이터가 섞였을 수 있습니다")
     out = ROOT / "data" / "history"
     out.mkdir(parents=True, exist_ok=True)
     with (out / "KOSPI200.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["date", "close"])
-        w.writerows(rows)
+        w.writerow(["date", "close", "open"])
+        w.writerows((d, c, "" if o is None else o) for d, c, o in rows)
     print(f"KOSPI200: {len(rows)}행 저장 ({rows[0][0]} ~ {rows[-1][0]})")
     print(f"첫 종가 {rows[0][1]:,.2f} / 마지막 종가 {rows[-1][1]:,.2f}  (코스피200 지수는 보통 수백~천 단위 값입니다)")
 

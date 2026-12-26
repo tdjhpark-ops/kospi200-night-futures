@@ -336,3 +336,27 @@ class DiagTest(unittest.TestCase):
         self.assertIn("가장 크게 튄 날", out)
         self.assertIn("840", out)
         self.assertNotIn("serviceKey", out)
+
+
+class GapTargetTest(unittest.TestCase):
+    def test_gap_returns_use_open_over_prev_close(self):
+        from tools.backtest_weights import gap_returns
+        target = [("2026-12-01", 100.0), ("2026-12-02", 120.0), ("2026-12-03", 121.0)]
+        g = gap_returns(target, {"2026-12-02": 101.0, "2026-12-03": 121.0})
+        self.assertAlmostEqual(g["2026-12-02"], 1.0)      # 시가 101 / 전일 종가 100
+        self.assertAlmostEqual(g["2026-12-03"], (121 / 120 - 1) * 100)
+
+    def test_parse_with_open_and_missing_open(self):
+        from tools.fetch_kospi200 import parse
+        body = {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": [
+            {"idxNm": "코스피 200", "basDt": "20261224", "clpr": "700", "mkp": "698.5"},
+            {"idxNm": "코스피 200", "basDt": "20261223", "clpr": "699"}]}}}}
+        self.assertEqual(parse(body, with_open=True), [("2026-12-23", 699.0, None), ("2026-12-24", 700.0, 698.5)])
+        self.assertEqual(parse(body), [("2026-12-23", 699.0), ("2026-12-24", 700.0)])
+
+    def test_build_rows_accepts_custom_target_returns(self):
+        from tools.backtest_weights import build_rows
+        target = [("2026-12-15", 100), ("2026-12-16", 101)]
+        us = [("2026-12-14", 10), ("2026-12-15", 11)]
+        X, y, d = build_rows(target, {"Q": us}, True, {"2026-12-16": 0.5})
+        self.assertEqual((y, d), ([0.5], ["2026-12-16"]))

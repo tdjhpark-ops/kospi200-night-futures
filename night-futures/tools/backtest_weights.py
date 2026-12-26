@@ -21,13 +21,28 @@ def load(path: Path) -> list[tuple[str, float]]:
         return [(r["date"], float(r["close"])) for r in csv.DictReader(f) if r.get("close")]
 
 
+def load_open(path: Path) -> dict:
+    with path.open(encoding="utf-8") as f:
+        return {r["date"]: float(r["open"]) for r in csv.DictReader(f) if r.get("open")}
+
+
+def gap_returns(target, opens):
+    """시가 갭 = 당일 시가 / 전일 종가 - 1 (%). 미국장이 만든 '밤사이 변화'에 해당하며 장중 변동이 섞이지 않음."""
+    out = {}
+    for (_, pc), (d, _c) in zip(target, target[1:]):
+        o = opens.get(d)
+        if o and pc > 0:
+            out[d] = (o / pc - 1) * 100
+    return out
+
+
 def returns(series):
     return {d: (c / p - 1) * 100 for (_, p), (d, c) in zip(series, series[1:]) if p > 0}
 
 
-def build_rows(target, feats, strict=True):
-    """target: [(date, close)], feats: {sym: [(date, close)]} → (X, y, dates)"""
-    ty = returns(target)
+def build_rows(target, feats, strict=True, ty=None):
+    """target: [(date, close)], feats: {sym: [(date, close)]} → (X, y, dates). ty를 주면 정답 등락률로 그대로 사용."""
+    ty = ty if ty is not None else returns(target)
     fr = {s: returns(v) for s, v in feats.items()}
     X, y, dates = [], [], []
     for d, r in sorted(ty.items()):
@@ -82,13 +97,14 @@ def corr(a, b):
     return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / ((va * vb) ** 0.5) if va and vb else float("nan")
 
 
-def diagnose(target, feats):
+def diagnose(target, feats, ty_override=None):
     """데이터·정렬이 맞는지, 어떤 조합이 나은지 확인용 진단 출력."""
     print("--- 진단 ---")
-    ty = list(returns(target).values())
-    print(f"정답 일간 등락률: 평균절대 {sum(abs(v) for v in ty) / len(ty):.2f}%, 최대 {max(ty):+.1f}% / 최소 {min(ty):+.1f}%, "
+    ty_map = ty_override if ty_override is not None else returns(target)
+    ty = list(ty_map.values())
+    print(f"정답 등락률: 평균절대 {sum(abs(v) for v in ty) / len(ty):.2f}%, 최대 {max(ty):+.1f}% / 최소 {min(ty):+.1f}%, "
           f"|5%| 초과 {sum(abs(v) > 5 for v in ty)}일")
-    big = sorted(zip(list(returns(target).keys()), ty), key=lambda t: -abs(t[1]))[:5]
+    big = sorted(zip(list(ty_map.keys()), ty), key=lambda t: -abs(t[1]))[:5]
     closes = dict(target)
     print("가장 큰 등락 5일: " + ", ".join(f"{d} {r:+.1f}%(종가 {closes[d]:.2f})" for d, r in big))
     print(f"정답 데이터 행 {len(target)}개, 날짜 중복 {len(target) - len(set(d for d, _ in target))}건")
@@ -101,7 +117,7 @@ def diagnose(target, feats):
             parts.append(f"{n} {fr[n][max(prior)]:+.1f}%" if prior else f"{n} -")
         print(f"  {d} 코스피200 {r:+.1f}% ← " + ", ".join(parts))
     for strict, label in ((True, "직전 미국 거래일(정상)"), (False, "같은 날짜 미국(비교용)")):
-        X, y, _ = build_rows(target, feats, strict)
+        X, y, _ = build_rows(target, feats, strict, ty_map)
         cs = ", ".join(f"{s} {corr([r[i] for r in X], y):+.2f}" for i, s in enumerate(feats))
         print(f"상관계수 [{label}]: {cs}")
     names = list(feats)
@@ -113,7 +129,7 @@ def diagnose(target, feats):
         if not c or tuple(c) in seen:
             continue
         seen.add(tuple(c))
-        X, y, _ = build_rows(target, {n: feats[n] for n in c})
+        X, y, _ = build_rows(target, {n: feats[n] for n in c}, True, ty_map)
         cut = int(len(y) * 0.7)
         try:
             w = ols(X[:cut], y[:cut])
@@ -130,7 +146,14 @@ def main():
     print(f"정답 데이터: {tp.name}")
     target = load(tp)
     feats = {s: load(HIST / f"{s}.csv") for s in FEATURES if (HIST / f"{s}.csv").exists()}
-    X, y, dates = build_rows(target, feats)
+    ty = None
+    if "--gap" in sys.argv:
+        opens = load_open(tp)
+        if not opens:
+            sys.exit("CSV에 open(시가) 열이 없습니다. python tools\\fetch_kospi200.py 를 다시 실행하세요")
+        ty = gap_returns(target, opens)
+        print("정답 = 시가 갭 (당일 시가 / 전일 종가 - 1)")
+    X, y, dates = build_rows(target, feats, True, ty)
     if len(y) < 60:
         sys.exit(f"표본 {len(y)}개 — 최소 60거래일 이상 필요합니다")
     cut = int(len(y) * 0.7)                       # 앞 70% 학습, 뒤 30% 검증(과적합 확인)
@@ -142,7 +165,7 @@ def main():
         mae, base = evaluate(X[sl], y[sl], w)
         print(f"  {name} 평균절대오차 {mae:.3f}%p  (예측 안 했을 때 {base:.3f}%p)")
     if "--diag" in sys.argv:
-        diagnose(target, feats)
+        diagnose(target, feats, ty)
     print("※ 결과를 보고 config.json의 weight를 직접 수정하세요. 검증 오차가 학습보다 크게 나쁘면 채택하지 마세요.")
 
 
