@@ -131,11 +131,12 @@ h2{margin:0 0 8px;font-size:15px;color:var(--sub)}
 
   <section class="card" style="padding:24px 28px">
     <h2 style="font-size:16px;color:var(--ink)">야간 추정가는 어떻게 계산하나요?</h2>
-    <p style="margin:0;font-size:15px;line-height:1.75;color:#A9B6C8;max-width:860px">주간장 종가를 기준으로, 야간에 거래되는 S&amp;P500·나스닥100 선물과 원/달러 환율 등의 변동을 반영해 코스피200 선물의 예상 가격을 자체 계산합니다. 계산 방식 상세 설명은 알고리즘 확정 후 작성합니다.</p>
+    <p style="margin:0;font-size:15px;line-height:1.75;color:#A9B6C8;max-width:860px">전 거래일 종가를 100으로 놓고, 미국 나스닥100 ETF·반도체 ETF의 등락과 원/달러 환율 변동에 과거 통계로 정한 비중을 곱해 코스피200의 야간 등락을 자체 계산합니다. 미국 시세가 나오기 전(한국시간 저녁, 미국 프리마켓 시작 전)과 미국 휴장일에는 추정을 쉽니다. 과거 데이터 검증에서 방향은 대략 3번 중 2번 맞았고 오차는 평균 1%p 안팎이었으며, 시장 상황에 따라 크게 벗어날 수 있습니다.</p>
   </section>
 
   <footer style="border-top:1px solid #1C222C;padding-top:20px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mut);line-height:1.7">
-    <span>※ 모든 시세 정보는 자체 알고리즘으로 산출한 추정값(Derived Data)이며 실제 거래소 시세와 다를 수 있습니다.</span>
+    <span>※ 모든 시세 정보는 자체 알고리즘으로 산출한 추정값(Derived Data)이며 실제 거래소 시세와 다를 수 있습니다. 실제 야간선물 가격이 아닙니다.</span>
+    <span>※ 미국 ETF·환율 시세 출처: Twelve Data (twelvedata.com). 시세는 지연되거나 오류가 있을 수 있습니다.</span>
     <span>※ 본 사이트의 정보는 투자 참고용이며 투자 권유가 아닙니다. 투자 판단과 책임은 이용자 본인에게 있습니다.</span>
     <span style="display:flex;flex-wrap:wrap;gap:16px"><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">문의</a></span>
   </footer>
