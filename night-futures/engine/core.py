@@ -19,6 +19,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import accuracy
 from .sources import Quote, Source
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -275,6 +276,12 @@ def refresh(cfg: dict, src: Source, now: datetime | None = None) -> dict:
                 rep.add("order", "error", "시각이 거꾸로 감 → 저장 안 함")
         if rep.ok:
             published = True
+            base_t = anchor.get("prices", {}).get(cfg["target"]["symbol"])
+            if ck.in_night and base_t:
+                try:   # 사후 오차 집계용 (실패해도 갱신에는 영향 없음)
+                    accuracy.record_estimate(STATE.parent / "estimates.json", ck.session, (est / base_t - 1) * 100)
+                except OSError:
+                    pass
 
     vals = [p[1] for p in series["points"]]
     watch = []

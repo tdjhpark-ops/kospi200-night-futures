@@ -142,6 +142,17 @@ const BADGE = {
   closed: ['장 마감', '#A9B6C8', 'rgba(169,182,200,.12)']
 };
 
+async function loadAccuracy() {
+  try {
+    const r = await fetch('data/accuracy.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    $('sErr').textContent = j.ready ? `±${j.mae}%p · 방향 ${j.hit_rate}%` : `집계 중 (${j.n}/${j.min_n}일)`;
+    $('sErr').title = `최근 ${j.n}거래일 실제 시가 갭과 비교한 평균 절대오차와 방향 적중률`;
+  } catch (e) { /* 파일이 없으면 '집계 중' 유지 */ }
+}
+loadAccuracy(); setInterval(loadAccuracy, 600000);
+
 function drawNumbers() {
   const open = D.open ?? D.base_close;
   const last = D.estimate ?? (points.length ? points[points.length - 1][1] : null);

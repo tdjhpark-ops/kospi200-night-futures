@@ -483,3 +483,47 @@ class TwelveDataPrepostTest(unittest.TestCase):
         self.assertEqual(set(q), {"QQQ", "USDKRW"})
         self.assertTrue(any("prepost=true" in u and "QQQ" in u for u in urls))
         self.assertFalse(any("prepost" in u and "USD" in u for u in urls))   # 환율에는 붙이지 않음
+
+
+class AccuracyTest(unittest.TestCase):
+    def test_score_summarize_and_no_double_count(self):
+        from engine import accuracy as acc
+        est = {f"2026-01-{d:02d}": 1.0 for d in range(1, 26)}           # 25세션, 추정 +1.0%
+        gaps = {k: (0.5 if i % 5 else -0.5) for i, k in enumerate(est)}  # 5개는 방향 틀림
+        log = acc.score(est, [], gaps)
+        self.assertEqual(len(log), 25)
+        self.assertEqual(len(acc.score(est, log, gaps)), 25)               # 같은 세션 두 번 채점 안 함
+        s = acc.summarize(log)
+        self.assertTrue(s["ready"])
+        self.assertEqual(s["hit_rate"], 80)
+        self.assertAlmostEqual(s["mae"], (20 * 0.5 + 5 * 1.5) / 25, places=3)
+
+    def test_not_ready_below_min_and_missing_actual_skipped(self):
+        from engine import accuracy as acc
+        log = acc.score({"2026-01-02": 1.0, "2026-01-03": 1.0}, [], {"2026-01-02": 0.2})
+        self.assertEqual(len(log), 1)
+        s = acc.summarize(log)
+        self.assertFalse(s["ready"])
+        self.assertIsNone(s["mae"])
+
+    def test_actual_gaps_and_engine_records_final_estimate(self):
+        import csv as _csv
+        from tools.record_actual import actual_gaps
+        d = Path(tempfile.mkdtemp())
+        p = d / "K.csv"
+        p.write_text("date,close,open\n2026-01-05,100,99\n2026-01-06,102,101\n2026-01-07,103,102.0\n")
+        g = actual_gaps(p)
+        self.assertAlmostEqual(g["2026-01-05"], 1.0)          # 다음날 시가 101 / 오늘 종가 100
+        # 엔진이 세션 추정을 기록하는지
+        core.DATA = d / "web" / "data"
+        core.STATE = d / "state.json"
+        cfg = json.loads((ROOT / "config.us_etf.json").read_text(encoding="utf-8"))
+        kst = ZoneInfo("Asia/Seoul")
+        prev = {"QQQ": 600.0, "SMH": 300.0, "USDKRW": 1400.0}
+        t1 = datetime(2026, 1, 6, 16, 0, tzinfo=kst)
+        core.refresh(cfg, FixedSource(prev, t1, prev), now=t1)
+        t2 = datetime(2026, 1, 6, 22, 0, tzinfo=kst)
+        up = {"QQQ": 606.0, "SMH": 303.0, "USDKRW": 1400.0}
+        core.refresh(cfg, FixedSource(up, t2, prev), now=t2)
+        rec = json.loads((d / "estimates.json").read_text())
+        self.assertAlmostEqual(rec["2026-01-06"], 0.62, places=2)

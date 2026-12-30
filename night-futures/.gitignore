@@ -7,3 +7,6 @@ web/data/*.json
 web/data/*.tmp
 data/history/
 research_result.txt
+data/estimates.json
+data/accuracy_log.json
+web/data/accuracy.json
