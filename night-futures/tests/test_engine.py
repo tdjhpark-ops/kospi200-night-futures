@@ -410,3 +410,76 @@ class UsEtfConfigTest(unittest.TestCase):
         self.assertAlmostEqual(out["estimate"], 100 * (1 + (0.23 + 0.39 - 0.41 * 0.5) / 100), places=2)
         self.assertEqual(out["status"], "ok")
         self.assertTrue(out["targets"])      # fixed_rv 로 목표가 계산됨
+
+
+class PremarketGapTest(unittest.TestCase):
+    """한국 18:00~미국 프리마켓 시작 전: ETF 시세가 멈춰 있으면 오류가 아니라 '대기'."""
+
+    class Src(Source):
+        name = "gap"
+
+        def __init__(self, prices, ts_by, prev):
+            self.prices, self.ts_by, self.prev = prices, ts_by, prev
+
+        def quotes(self, symbols):
+            return {s: Quote(s, p, self.prev[s], self.ts_by[s].astimezone(timezone.utc), self.name)
+                    for s, p in self.prices.items() if s in symbols}
+
+        def daily_closes(self, symbol, days):
+            return MockSource().daily_closes(symbol, days)
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        core.DATA = self.tmp / "web" / "data"
+        core.STATE = self.tmp / "state.json"
+        self.cfg = json.loads((ROOT / "config.us_etf.json").read_text(encoding="utf-8"))
+        self.kst = ZoneInfo("Asia/Seoul")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_at(self, hour, minute, etf_age_min, pct):
+        now = datetime(2026, 1, 6, hour, minute, tzinfo=self.kst)
+        prev = {"QQQ": 600.0, "SMH": 300.0, "USDKRW": 1400.0}
+        px = {"QQQ": 600.0 * (1 + pct / 100), "SMH": 300.0 * (1 + pct / 100), "USDKRW": 1400.0}
+        etf_ts = now - timedelta(minutes=etf_age_min)
+        return core.refresh(self.cfg, self.Src(px, {"QQQ": etf_ts, "SMH": etf_ts, "USDKRW": now}, prev), now=now)
+
+    def test_stale_etfs_wait_without_error_then_resume(self):
+        self.run_at(16, 0, 5, 0)                      # 기준가 저장
+        out = self.run_at(19, 0, 600, 0)              # ETF 마지막 거래 10시간 전 = 프리마켓 전
+        self.assertEqual(out["status"], "hold")        # error가 아님
+        levels = {c["id"]: c["level"] for c in out["checks"]}
+        self.assertEqual(levels["coverage"], "info")
+        self.assertNotIn("error", levels.values())
+        self.assertEqual(json.loads((core.DATA / "series.json").read_text())["points"], [])   # 점 추가 안 함
+        out = self.run_at(21, 5, 2, 1.0)              # 프리마켓 시작 → 자동 재개
+        self.assertEqual(out["status"], "ok")
+        self.assertEqual(len(json.loads((core.DATA / "series.json").read_text())["points"]), 1)
+
+    def test_open_is_base_when_open_at_base(self):
+        self.run_at(16, 0, 5, 0)
+        out = self.run_at(21, 5, 2, 1.0)
+        self.assertEqual(out["open"], 100.0)
+
+    def test_stale_without_wait_flag_still_warns_and_blocks(self):
+        for i in self.cfg["indicators"]:
+            i.pop("wait_when_stale", None)
+        self.run_at(16, 0, 5, 0)
+        out = self.run_at(19, 0, 600, 0)
+        self.assertEqual(out["status"], "error")      # 기존 동작 유지: 신선도 실패 + 비중 부족 = 오류
+
+
+class TwelveDataPrepostTest(unittest.TestCase):
+    def test_etf_requests_prepost_and_falls_back_without_it(self):
+        urls = []
+
+        def fetch(url):
+            urls.append(url)
+            if "prepost" in url:
+                return {"code": 400, "message": "plan", "status": "error"}
+            return {"close": "10", "previous_close": "9", "timestamp": 1766000000}
+        q = TwelveDataSource(fetch=fetch, api_key="k").quotes(["QQQ", "USDKRW"])
+        self.assertEqual(set(q), {"QQQ", "USDKRW"})
+        self.assertTrue(any("prepost=true" in u and "QQQ" in u for u in urls))
+        self.assertFalse(any("prepost" in u and "USD" in u for u in urls))   # 환율에는 붙이지 않음

@@ -233,6 +233,18 @@ class TwelveDataSource(Source):
             raise RuntimeError(f"Twelve Data 오류 {body.get('code')}: {body.get('message')}")
         return body
 
+    # 미국 ETF는 시간외(프리/애프터) 시세까지 요청. 플랜이 지원하지 않으면 정규장 시세로 다시 시도.
+    # (prepost 지원 여부는 Twelve Data 서면 확인 전 — 미확인)
+    _US_ETF = {"QQQ", "SPY", "EWY", "SMH"}
+
+    def _quote(self, sym, tk):
+        if sym in self._US_ETF:
+            try:
+                return self._call("quote", symbol=tk, prepost="true")
+            except RuntimeError:
+                pass
+        return self._call("quote", symbol=tk)
+
     def quotes(self, symbols):
         out = {}
         for s in symbols:
@@ -240,7 +252,7 @@ class TwelveDataSource(Source):
             if not tk:
                 continue
             try:
-                q = self._call("quote", symbol=tk)
+                q = self._quote(s, tk)
                 price, prev = float(q["close"]), float(q["previous_close"])
                 ts = datetime.fromtimestamp(int(q["timestamp"]), tz=timezone.utc)
             except (KeyError, ValueError, TypeError, RuntimeError):

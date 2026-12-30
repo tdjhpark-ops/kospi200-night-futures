@@ -133,26 +133,38 @@ def ensure_anchor(cfg, ck: Clock, state: dict, quotes: dict[str, Quote], rep: Re
 def estimate(cfg, ck: Clock, anchor: dict, quotes: dict[str, Quote], rep: Report):
     base = anchor["prices"][cfg["target"]["symbol"]]
     used_w, total_w, ret, contrib = 0.0, 0.0, 0.0, []
+    waiting, hard = [], 0          # waiting: 장이 아직 안 열려 시세가 멈춘 지표 / hard: 그 밖의 이유로 빠진 지표 수
     for ind in cfg["indicators"]:
         s, w = ind["symbol"], ind["weight"]
         total_w += abs(w)
         q, ap = quotes.get(s), anchor["prices"].get(s)
         if q is None or ap is None:
             rep.add(f"src:{s}", "info" if ind.get("optional") else "warn", f"{ind['name']} 시세 없음 → 제외")
+            hard += 0 if ind.get("optional") else 1
             continue
         age = (ck.now - q.ts).total_seconds() / 60
         if age > ind["max_age_min"]:
-            rep.add(f"fresh:{s}", "warn", f"{ind['name']} 시세가 {age:.0f}분 지남 → 제외")
+            if ind.get("wait_when_stale"):
+                waiting.append(ind["name"])
+                rep.add(f"fresh:{s}", "info", f"{ind['name']} 시세 대기 중 ({age:.0f}분 전 마지막 거래) → 제외")
+            else:
+                hard += 1
+                rep.add(f"fresh:{s}", "warn", f"{ind['name']} 시세가 {age:.0f}분 지남 → 제외")
             continue
         r = (q.price / ap - 1) * 100
         if not math.isfinite(r) or abs(r) > ind["max_abs_pct"]:
             rep.add(f"range:{s}", "warn", f"{ind['name']} 등락 {r:+.2f}% 비정상 → 제외")
+            hard += 1
             continue
         used_w += abs(w)
         ret += w * r
         contrib.append({"symbol": s, "name": ind["name"], "weight": w, "pct": round(r, 3),
                         "points": round(base * w * r / 100, 2)})
     missing = 1 - used_w / total_w if total_w else 1
+    if missing > cfg["checks"]["max_weight_missing"] and waiting and not hard:
+        # 미국 시세가 아직 안 나오는 시간(프리마켓 전)·휴장: 오류가 아니라 '대기'. 값은 공개하지 않는다.
+        rep.add("coverage", "info", f"미국 시세 대기 중({', '.join(waiting)}) → 추정 보류, 시세가 나오면 자동 재개")
+        return None, contrib
     if missing > cfg["checks"]["max_weight_missing"]:
         rep.add("coverage", "error", f"반영 가능한 지표 비중 {(1 - missing) * 100:.0f}% → 추정 보류")
         return None, contrib
@@ -231,7 +243,7 @@ def refresh(cfg: dict, src: Source, now: datetime | None = None) -> dict:
             rep.add("jump", "ok", f"직전 대비 {jump:.2f}% 변화")
 
     # 목표가 (시가 = 세션 첫 추정가)
-    if est is not None and ck.in_night and "open" not in state:
+    if est is not None and ck.in_night and "open" not in state and not cfg["targets"].get("open_at_base"):
         state["open"] = {"session": ck.session, "value": round(est, 2)}
     open_px = (state.get("open") or {}).get("value") or (anchor.get("prices", {}).get(cfg["target"]["symbol"]))
     rv = state.get("rv", {}).get("value")

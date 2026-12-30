@@ -22,14 +22,16 @@
       "name": "나스닥100 ETF(QQQ)",
       "weight": 0.23,
       "max_abs_pct": 8,
-      "max_age_min": 1000
+      "max_age_min": 30,
+      "wait_when_stale": true
     },
     {
       "symbol": "SMH",
       "name": "반도체 ETF(SMH)",
       "weight": 0.39,
       "max_abs_pct": 10,
-      "max_age_min": 1000
+      "max_age_min": 30,
+      "wait_when_stale": true
     },
     {
       "symbol": "USDKRW",
@@ -120,14 +122,15 @@
     }
   ],
   "targets": {
-    "_설명": "목표가 = 시가 ± 배수 × 일간 변동폭. 기준 100 모드라 실현변동성은 고정값(fixed_rv, 임시 추정치 — 실제 시가갭 변동으로 갱신 필요)",
+    "_설명": "목표가 = 시가 ± 배수 × 일간 변동폭. 기준 100 모드라 실현변동성은 고정값(fixed_rv, 임시 추정치 — 실제 시가갭 변동으로 갱신 필요) / open_at_base: 시가=기준 100(공백 시간대 때문에 첫 추정 시점이 늦어도 목표가 중심이 흔들리지 않게)",
     "rv_days": 20,
     "multipliers": [
       1.0,
       2.0,
       3.65
     ],
-    "fixed_rv": 30
+    "fixed_rv": 30,
+    "open_at_base": true
   },
   "checks": {
     "_설명": "정합성 검사 기준",
